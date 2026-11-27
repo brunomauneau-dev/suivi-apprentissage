@@ -347,6 +347,8 @@ const CHIPS = {
   controle: [["afaire", "À contrôler"], ["ko", "Non conformes"], ["surv", "À surveiller"], ["ok", "Conformes"], ["tous", "Tous"]],
 };
 const ouverts = new Set();
+// recherche : établissement, formation, site, n° Parcoursup, code de suivi, contact (même règle à l'écran, dans le contrôle et dans le PDF)
+const correspondRecherche = (etab, r, q) => [etab, r.Formation, r.Lieu, r.g_ta_cod, r.Code, r.Contact_nom, r.Contact_email].some(v => norm(v).includes(q));
 // « 3 formations », ou « 2 formations sur 10 » quand le filtre ou la recherche en masquent
 const nbFormations = (n, tot) => `${n} formation${n > 1 ? "s" : ""}${n < tot ? ` <span class="sur">sur ${tot}</span>` : ""}`;
 
@@ -418,7 +420,7 @@ function rendre() {
   }
   const q = norm(recherche);
   const tagF = g => tagFermetures(tousGroupes.find(t => t.cle === g.cle) || g);
-  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre) && (!q || norm(g.nom).includes(q) || norm(f.r.Formation).includes(q) || norm(f.r.Lieu).includes(q));
+  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre) && (!q || correspondRecherche(g.nom, f.r, q));
   let html;
   if (onglet === "controle") {
     html = htmlControle(q, filtre);
@@ -911,10 +913,14 @@ function ouvrirAjout(etab) {
   const avertDoublon = () => {
     const el = document.getElementById("aj-etab"), fo = document.getElementById("aj-forms"), z = document.getElementById("aj-doublon");
     if (!el || !fo || !z) return;
-    const deja = fo.value.split(/\n|;/).map(x => x.trim()).filter(Boolean).map(x => [x, dejaOuvertes(el.value, x)[0]]).filter(([, h]) => h);
+    const dejaSuivies = new Set(ROWS.filter(r => norm(r.Etablissement) === norm(el.value)).map(r => norm(r.Formation)));
+    const saisies = fo.value.split(/\n|;/).map(x => x.trim()).filter(Boolean);
+    const suivies = saisies.filter(x => dejaSuivies.has(norm(x)));
+    const deja = saisies.filter(x => !dejaSuivies.has(norm(x))).map(x => [x, dejaOuvertes(el.value, x)[0]]).filter(([, h]) => h);
     const annees = [...new Set(deja.map(([, h]) => anneeOuverture(h)))].join(", ");
-    z.textContent = deja.length ? `Déjà ouverte${deja.length > 1 ? "s" : ""} en ${annees} pour cet établissement (onglet « Formations déjà ouvertes ») : ${deja.map(([x]) => x).join(" · ")}` : "";
-    z.hidden = !deja.length;
+    z.textContent = [suivies.length ? `Déjà dans le suivi, ne ${suivies.length > 1 ? "seront pas ajoutées" : "sera pas ajoutée"} : ${[...new Set(suivies)].join(" · ")}.` : "",
+      deja.length ? `Déjà ouverte${deja.length > 1 ? "s" : ""} en ${annees} pour cet établissement (onglet « Formations déjà ouvertes ») : ${deja.map(([x]) => x).join(" · ")}` : ""].filter(Boolean).join(" ");
+    z.hidden = !z.textContent;
   };
   avert();
   const etEl = document.getElementById("aj-etab"); if (etEl) { etEl.addEventListener("change", remplirContact); etEl.addEventListener("input", avert); etEl.addEventListener("input", avertDoublon); }
@@ -923,7 +929,11 @@ function ouvrirAjout(etab) {
   const ok = document.getElementById("aj-ok");
   if (ok) ok.addEventListener("click", async () => {
     const v = id => { const el = document.getElementById(id); return el ? el.value : ""; };
-    const e = v("aj-etab").trim(), forms = v("aj-forms").split(/\n|;/).map(x => x.trim()).filter(Boolean);
+    const e = v("aj-etab").trim(), saisies = v("aj-forms").split(/\n|;/).map(x => x.trim()).filter(Boolean);
+    // une formation déjà suivie pour cet établissement (même intitulé) n'est pas ajoutée une seconde fois
+    const dejaSuivies = new Set(ROWS.filter(r => norm(r.Etablissement) === norm(e)).map(r => norm(r.Formation)));
+    const forms = saisies.filter((f, i) => !dejaSuivies.has(norm(f)) && saisies.findIndex(x => norm(x) === norm(f)) === i);
+    if (e && saisies.length && !forms.length) { alert("Ces formations sont déjà dans le suivi pour cet établissement."); return; }
     if (!e || !forms.length) { alert("Indiquez l'établissement et au moins une formation."); return; }
     const lieu = v("aj-lieu").trim(), date = depuisInput(v("aj-date")) || aujourdhui();
     const contact = { Contact_nom: v("aj-cnom").trim() || null, Contact_tel: v("aj-ctel").trim() || null, Contact_email: v("aj-cmail").trim() || null };
