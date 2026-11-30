@@ -10,7 +10,7 @@
 <script src="notes.js?v=9" defer></script>
 <script src="pdf.js?v=6" defer></script>
 <script src="fermetures.js?v=2" defer></script>
-<script src="suivi.js?v=70" defer></script>
+<script src="suivi.js?v=71" defer></script>
 <style>
   :root {
     --bg: #f6f6f6; --card: #ffffff; --text: #1e1e1e; --muted: #666; --line: #e5e5e5;
@@ -146,6 +146,10 @@
   }
   .ligne-recherche { display: flex; gap: 6px; margin: 8px 0; } .ligne-recherche input { flex: 1; padding: 5px 8px; border: 1px solid #cfd5df; border-radius: 6px; font: inherit; }
   table.rappro td { vertical-align: top; } table.rappro tr.choisi td { background: #e3f4ea; }
+  table.rappro-etab select { width: 100%; font: inherit; font-size: 12.5px; padding: 3px; } table.rappro-etab td { vertical-align: top; }
+  table.rappro tr.probable td { background: #f2faf4; } .badge-probable { font-size: 11px; padding: 1px 7px; margin-right: 4px; }
+  .libelle-export { font-weight: 400; } .libelle-export b { font-weight: 700; }
+  table.rappro tr.separateur td { background: var(--grey-bg, #f0f0f0); color: var(--muted); font-size: 12px; padding: 4px 8px; }
   .lignes-export { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin: 4px 0 8px; background: var(--card); }
   table.lignes { font-size: 12px; } table.lignes th { position: sticky; top: 0; background: var(--card); white-space: nowrap; }
   table.lignes td.col { color: var(--muted, #666); white-space: nowrap; } table.lignes tr.diff td { background: #fff6dc; }

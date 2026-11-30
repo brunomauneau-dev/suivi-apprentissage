@@ -122,8 +122,17 @@ function trouverCatalogue(f) {
 // Formations historiques (déjà sur Parcoursup, sans fiche ni codes) : rapprochées une fois pour toutes d'une formation
 // de l'export (colonne Suivi.Cle_carif = clé de l'export, ou « ABSENTE »), automatiquement quand c'est sûr, sinon à la main.
 const MOTS_VIDES = new Set("de du des la le les et en a l d au aux pour par sur dans bts formation formations professionnelle professionnel services production agricole titre apprentissage alternance contrat bac specialite option campus diplome niveau ecole ecoles management commerce cfa site".split(" "));
+// Abréviations courantes des intitulés, remplacées par leurs mots : « BTS GTLA » retrouve « Gestion des transports et logistique associée »
+const ABREVIATIONS = { mco: "management commercial operationnel", ndrc: "negociation digitalisation relation client", gpme: "gestion pme",
+  pme: "petite moyenne entreprise", sam: "support action manageriale", gtla: "gestion transports logistique associee", cg: "comptabilite gestion",
+  sio: "services informatiques organisations", ci: "commerce international", ciel: "cybersecurite informatique reseaux electronique",
+  mhr: "management hotellerie restauration", esf: "economie sociale familiale", sp3s: "services prestations secteurs sanitaire social",
+  muc: "management unites commerciales", tp: "titre professionnel", crsa: "conception realisation systemes automatiques",
+  cira: "controle industriel regulation automatique", mspc: "maintenance systemes production connectes", pim: "professions immobilieres" };
+const developper = m => ABREVIATIONS[m] ? ABREVIATIONS[m].split(" ").flatMap(developper) : [m];
 function jetons(...txt) {
-  return new Set(txt.join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length > 2 && !MOTS_VIDES.has(t)));
+  return new Set(txt.join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).flatMap(developper)
+    .filter(t => t.length > 2 && !MOTS_VIDES.has(t)));
 }
 // nom « collé » : « NO SCHOOL » et « NOSCHOOL » donnent tous deux « noschool »
 const colle = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -439,7 +448,7 @@ function rendre() {
       return `<section class="etab${ouvert ? " open" : ""}" data-cle="${esc(g.cle)}">
         <div class="etab-head ligne"><span class="chev">▶</span>
           <div class="etab-name"><b>${esc(g.nom)}</b><span class="meta">${nbFormations(fs.length, tot)}</span></div>
-          <div class="tags">${tagF(g)}${tags}</div><button class="menu-etab" data-menu-etab="${esc(g.nom)}" title="Renommer, contact…">⋯</button></div>
+          <div class="tags">${(n => n >= 2 ? `<button class="btn petit" data-rappro-etab="${esc(g.cle)}" title="Rapprocher en un seul écran les formations à retrouver">Rapprocher les ${n} formations</button>` : "")(aRetrouver(tousGroupes.find(t => t.cle === g.cle) || g).length)}${tagF(g)}${tags}</div><button class="menu-etab" data-menu-etab="${esc(g.nom)}" title="Renommer, contact…">⋯</button></div>
         <div class="forms"><table class="liste-ouvertes">
           <tr><th>Formation</th><th>Retrouvée dans l'export</th><th>Diplôme</th><th>Session rentrée ${cible}</th><th>Statut</th></tr>
           ${fs.map(f => ligneOuverte(g, f)).join("")}</table></div>
@@ -702,6 +711,7 @@ function brancher(zone) {
   zone.querySelectorAll("[data-mail]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); preparerMail(b.dataset.mail, null, b); }));
   zone.querySelectorAll("[data-fiche]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); voirFiche(Number(b.dataset.fiche)); }));
   zone.querySelectorAll("[data-rappro]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); rapprocher(Number(b.dataset.rappro)); }));
+  zone.querySelectorAll("[data-rappro-etab]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); rapprocherEtab(b.dataset.rapproEtab); }));
   zone.querySelectorAll("[data-suppr-doublon]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); supprimerFormation(Number(b.dataset.supprDoublon)); }));
   zone.querySelectorAll("[data-verifie]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); maj(Number(b.dataset.verifie), { Deja_ouverte: "OUI" }); }));
   zone.querySelectorAll("[data-annuler-verif]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); maj(Number(b.dataset.annulerVerif), { Deja_ouverte: null }); }));
@@ -797,6 +807,116 @@ function ouvrirEtape(bouton, id, i) {
 }
 
 // Choix de la formation de l'export qui correspond à une formation historique
+// Formations de l'export proposées pour une formation du suivi, les plus probables d'abord (8 au plus) :
+// même organisme que la fiche (SIRET, UAI) puis même UAI / organisme que les formations sœurs déjà rapprochées, puis par le nom
+function propositions(r) {
+  if (!INDEX) indexer();
+  let liste;
+  const fi = ficheDe(r);
+  liste = candidatsHistorique(r).liste;
+  if (fi) {
+    const siret = chiffres(fi.Siret).padStart(14, "0"), uais = [fi.UAI_formateur, fi.UAI_lieu, fi.UAI_gestionnaire].map(code).filter(Boolean);
+    const meme = [...new Set([...(INDEX.siret.get(siret) || []), ...uais.flatMap(u => INDEX.uai.get(u) || [])])];
+    const form = jetons(r.Formation, fi.Libelle_formation || "");
+    const rncp = chiffres(fi.Code_RNCP), cfd = fi.Code_diplome ? code(fi.Code_diplome).padStart(8, "0") : "";
+    const sc = c => (rncp && c._rncp === rncp ? 2 : 0) + (cfd && c._cfd === cfd ? 2 : 0) + part(form, c._tform);
+    const parFiche = meme.map(c => ({ c, score: 10 + sc(c) })).sort((a, b) => b.score - a.score);
+    const vus = new Set(parFiche.map(x => x.c.Cle_ME));
+    liste = [...parFiche, ...liste.filter(x => !vus.has(x.c.Cle_ME))];
+  }
+  // formations de l'export du même UAI / organisme que les autres formations déjà rapprochées de cet établissement
+  const voisins = ROWS.filter(x => x.id !== r.id && norm(x.Etablissement) === norm(r.Etablissement)).map(catalogueLie).filter(Boolean);
+  if (voisins.length) {
+    const pris = new Set(voisins.map(c => c.Cle_ME));
+    const uais = new Set(voisins.map(c => c._uai).filter(Boolean)), orgs = new Set(voisins.map(c => norm(c.Formateur_RS)).filter(Boolean));
+    const intitule = jetons(String(r.Formation || "").replace(/\(([^)]*)\)\s*(- en apprentissage)?\s*$/i, ""));
+    // précision de site : lieu, ou parenthèse finale de l'intitulé (« … (AFTRAL Périgueux) »)
+    const lieu = jetons(r.Lieu || "", (String(r.Formation || "").match(/\(([^)]*)\)\s*(- en apprentissage)?\s*$/i) || [])[1] || "");
+    const parVoisins = CATALOGUE.filter(c => !pris.has(c.Cle_ME) && (uais.has(c._uai) || orgs.has(norm(c.Formateur_RS))))
+      .map(c => ({ c, score: 8 + part(intitule, c._tform) + (lieu.size ? part(lieu, c._tlieu) : 0) })).sort((a, b) => b.score - a.score);
+    const vus = new Set(parVoisins.map(x => x.c.Cle_ME));
+    liste = [...parVoisins, ...liste.filter(x => !vus.has(x.c.Cle_ME))];
+  }
+  return liste.slice(0, 8);
+}
+
+// Mots utiles de l'intitulé (sans la précision de site finale)
+const jetonsIntitule = r => jetons(String(r.Formation || "").replace(/\(([^)]*)\)\s*(- en apprentissage)?\s*$/i, ""));
+// « Le plus probable » : la seule proposition dont l'intitulé contient tous les mots utiles de la formation (abréviations comprises)
+function plusProbable(r, liste) {
+  const q = jetonsIntitule(r);
+  if (!q.size) return null;
+  const complets = liste.filter(x => part(q, x.c._tform) >= 0.99);
+  if (complets.length === 1) return complets[0].c;
+  // plusieurs intitulés complets (sites différents) : le mieux classé s'il se détache (même UAI, même site)
+  const tri = complets.filter(x => typeof x.score === "number").sort((a, b) => b.score - a.score);
+  return tri.length > 1 && tri[0].score > tri[1].score + 0.25 ? tri[0].c : null;
+}
+// Intitulé de l'export avec les mots qui correspondent en gras
+function surligner(texte, q) {
+  return String(texte || "").split(/([^A-Za-zÀ-ÿ0-9]+)/).map(m => [...jetons(m)].some(t => q.has(t)) ? `<b>${esc(m)}</b>` : esc(m)).join("");
+}
+
+// Rapprocher en un seul écran toutes les formations « à retrouver » d'un établissement : la proposition la plus probable
+// est présélectionnée (★), les autres restent « à voir plus tard » ; on corrige ce qui est faux, puis on valide tout d'un coup.
+const aRetrouver = g => g.formations.filter(f => f.historique && f.rappro);
+function rapprocherEtab(cle) {
+  const g = construire(ROWS).find(x => x.cle === cle);
+  if (!g || !CATALOGUE.length) return;
+  if (!INDEX) indexer();
+  const fs = aRetrouver(g);
+  if (!fs.length) return;
+  const parCle = new Map(CATALOGUE.map(c => [c.Cle_ME, c]));
+  const etat = c => { const pb = problemesCarif(c);
+    return pb.length ? `<span class="ko">✗</span> ${esc(pb.map(x => /archiv/.test(x) ? "diplôme archivé" : "pas de session à la rentrée").join(" · "))}` : '<span class="ok">✓</span> publiable'; };
+  let nbProbables = 0;
+  const lignesHtml = fs.map(f => {
+    const r = f.r, liste = propositions(r), prob = plusProbable(r, liste);
+    if (prob) nbProbables++;
+    const opts = [...(prob ? [prob] : []), ...liste.map(x => x.c).filter(c => c !== prob)];
+    return `<tr><td><b>${esc(r.Formation)}</b>${r.g_ta_cod ? `<div class="rien">Parcoursup n° ${esc(r.g_ta_cod)}</div>` : ""}</td>
+      <td><select data-choix-r="${r.id}"><option value="">— à voir plus tard —</option>
+        ${opts.map(c => `<option value="${esc(c.Cle_ME)}"${c === prob ? " selected" : ""}>${c === prob ? "★ " : ""}${esc(c.Libelle_formation)} — ${esc(c.Ville || "")} (${esc(c.UAI_validee || "")})</option>`).join("")}
+        <option value="ABSENTE">Elle n'est pas dans l'export</option></select>
+        <div class="rien etat-choix"></div></td>
+      <td><button class="btn-lien" data-detail="${r.id}" title="Ouvrir la fenêtre Retrouver de cette formation">détail</button></td></tr>`;
+  }).join("");
+  const pop = nouvellePop("pop-fiche");
+  pop.innerHTML = `<div class="fiche-tete"><b>Rapprocher les formations de ${esc(g.nom)} avec l'export Carif-Oref</b><button class="btn gris petit" id="pop-fermer">Fermer</button></div>
+    <p class="rien">${fs.length} formations à retrouver · ${nbProbables ? `${nbProbables} proposition${nbProbables > 1 ? "s" : ""} sûre${nbProbables > 1 ? "s" : ""} présélectionnée${nbProbables > 1 ? "s" : ""} (★)` : "aucune proposition sûre"}.
+      Vérifiez chaque ligne, corrigez si besoin, puis validez. « À voir plus tard » laisse la formation à retrouver.</p>
+    <table class="comp rappro-etab"><tr><th>Formation déjà ouverte</th><th>Formation de l'export</th><th></th></tr>${lignesHtml}</table>
+    <div class="pop-btns"><button class="btn" id="re-valider"></button><button class="btn gris" id="re-annuler">Annuler</button></div>`;
+  placer(pop, null);
+  const selects = [...pop.querySelectorAll("[data-choix-r]")], bv = document.getElementById("re-valider");
+  const maj_ = () => {
+    const usage = new Map(); selects.forEach(x => usage.set(x.value, (usage.get(x.value) || 0) + 1));
+    for (const sel of selects) {
+      const c = parCle.get(sel.value), z = sel.parentElement.querySelector(".etat-choix");
+      z.innerHTML = c ? `${esc(c.Formateur_RS || "")} · ${etat(c)}${usage.get(sel.value) > 1 ? ' · <span class="ko">choisie aussi pour une autre formation</span>' : ""}`
+        : sel.value === "ABSENTE" ? "Sera marquée « non publiable : absente de l'export »." : "";
+    }
+    const n = selects.filter(x => x.value).length;
+    bv.textContent = n ? `Valider ${n > 1 ? "les " + n + " rapprochements" : "le rapprochement"}` : "Rien à valider";
+    bv.disabled = !n;
+  };
+  selects.forEach(x => x.addEventListener("change", maj_));
+  maj_();
+  const fer = () => fermerPop();
+  document.getElementById("pop-fermer").addEventListener("click", fer);
+  document.getElementById("re-annuler").addEventListener("click", fer);
+  pop.querySelectorAll("[data-detail]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); rapprocher(Number(b.dataset.detail)); }));
+  bv.addEventListener("click", async () => {
+    const choix = selects.filter(x => x.value).map(x => ({ id: Number(x.dataset.choixR), cle: x.value }));
+    const cles = choix.map(x => x.cle).filter(k => k !== "ABSENTE");
+    if (new Set(cles).size < cles.length && !confirm("La même formation de l'export est choisie pour plusieurs formations. Valider quand même ?")) return;
+    fermerPop();
+    if (DEMO) { for (const x of choix) ROWS.find(r => r.id === x.id).Cle_carif = x.cle; rendre(); return; }
+    await actions([["BulkUpdateRecord", "Suivi", choix.map(x => x.id), { Cle_carif: choix.map(x => x.cle) }]]);
+    await charger();
+  });
+}
+
 function rapprocher(id, recherche) {
   const r = ROWS.find(x => x.id === id);
   if (!r) return;
@@ -811,36 +931,14 @@ function rapprocher(id, recherche) {
       : CATALOGUE.map(c => ({ c, score: part(q, new Set([...c._torg, ...c._tform, ...c._tlieu])) })).filter(x => x.score >= 0.99 || (q.size > 1 && x.score >= 0.6))
       .sort((a, b) => b.score - a.score).slice(0, 25);
   } else {
-    const fi = ficheDe(r);
-    liste = candidatsHistorique(r).liste;
-    if (fi) {
-      const siret = chiffres(fi.Siret).padStart(14, "0"), uais = [fi.UAI_formateur, fi.UAI_lieu, fi.UAI_gestionnaire].map(code).filter(Boolean);
-      const meme = [...new Set([...(INDEX.siret.get(siret) || []), ...uais.flatMap(u => INDEX.uai.get(u) || [])])];
-      const form = jetons(r.Formation, fi.Libelle_formation || "");
-      const rncp = chiffres(fi.Code_RNCP), cfd = fi.Code_diplome ? code(fi.Code_diplome).padStart(8, "0") : "";
-      const sc = c => (rncp && c._rncp === rncp ? 2 : 0) + (cfd && c._cfd === cfd ? 2 : 0) + part(form, c._tform);
-      const parFiche = meme.map(c => ({ c, score: 10 + sc(c) })).sort((a, b) => b.score - a.score);
-      const vus = new Set(parFiche.map(x => x.c.Cle_ME));
-      liste = [...parFiche, ...liste.filter(x => !vus.has(x.c.Cle_ME))];
-    }
-    // formations de l'export du même UAI / organisme que les autres formations déjà rapprochées de cet établissement
-    const voisins = ROWS.filter(x => x.id !== r.id && norm(x.Etablissement) === norm(r.Etablissement)).map(catalogueLie).filter(Boolean);
-    if (voisins.length) {
-      const pris = new Set(voisins.map(c => c.Cle_ME));
-      const uais = new Set(voisins.map(c => c._uai).filter(Boolean)), orgs = new Set(voisins.map(c => norm(c.Formateur_RS)).filter(Boolean));
-      const intitule = jetons(String(r.Formation || "").replace(/\(([^)]*)\)\s*(- en apprentissage)?\s*$/i, ""));
-      // précision de site : lieu, ou parenthèse finale de l'intitulé (« … (AFTRAL Périgueux) »)
-      const lieu = jetons(r.Lieu || "", (String(r.Formation || "").match(/\(([^)]*)\)\s*(- en apprentissage)?\s*$/i) || [])[1] || "");
-      const parVoisins = CATALOGUE.filter(c => !pris.has(c.Cle_ME) && (uais.has(c._uai) || orgs.has(norm(c.Formateur_RS))))
-        .map(c => ({ c, score: 8 + part(intitule, c._tform) + (lieu.size ? part(lieu, c._tlieu) : 0) })).sort((a, b) => b.score - a.score);
-      const vus = new Set(parVoisins.map(x => x.c.Cle_ME));
-      liste = [...parVoisins, ...liste.filter(x => !vus.has(x.c.Cle_ME))];
-    }
-    liste = liste.slice(0, 8);
+    liste = propositions(r);
   }
+  const probable = liste.length ? plusProbable(r, liste) : null;
+  if (probable) liste = [{ c: probable }, ...liste.filter(x => x.c !== probable)];
+  const qIntitule = jetonsIntitule(r);
   const ligne = c => {
     const pb = problemesCarif(c);
-    return `<tr class="${lie && lie.Cle_ME === c.Cle_ME ? "choisi" : ""}"><td><b>${esc(c.Libelle_formation)}</b><div class="rien">${esc(c.Formateur_RS)}${c.Gestionnaire_RS && c.Gestionnaire_RS !== c.Formateur_RS ? " · gest. " + esc(c.Gestionnaire_RS) : ""}</div>
+    return `<tr class="${lie && lie.Cle_ME === c.Cle_ME ? "choisi" : ""}${c === probable ? " probable" : ""}"><td>${c === probable ? '<span class="tag ok badge-probable">le plus probable</span> ' : ""}<span class="libelle-export">${surligner(c.Libelle_formation, qIntitule)}</span><div class="rien">${esc(c.Formateur_RS)}${c.Gestionnaire_RS && c.Gestionnaire_RS !== c.Formateur_RS ? " · gest. " + esc(c.Gestionnaire_RS) : ""}</div>
       <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button></td>
       <td>${esc(c.Ville)} ${esc(String(c.CP || "").slice(0, 2))}</td><td>${esc(c.UAI_validee)}</td><td>${esc(c.Statut_catalogue)}</td>
       <td>${pb.length ? '<span class="ko">✗</span> ' + esc(pb.map(x => /archiv/.test(x) ? "diplôme archivé" : "pas de session à la rentrée").join(" · ")) + `<div class="rien">${esc(texteRentree(c))}</div>` : '<span class="ok">✓</span> publiable'}</td>
@@ -854,7 +952,7 @@ function rapprocher(id, recherche) {
     ${lie ? `<p>Actuellement rapprochée de : <b>${esc(lie.Libelle_formation)}</b> — ${esc(lie.Formateur_RS)} (${esc(lie.Ville)}) <button class="btn-lien" data-lignes="${esc(lie.Cle_ME)}">Lignes de l'export ▸</button></p>` : ""}
     <div class="ligne-recherche"><input id="rappro-q" placeholder="Chercher dans l'export : organisme, ville, intitulé…" value="${esc(recherche || "")}">
       <button class="btn petit" id="rappro-chercher">Chercher</button></div>
-    ${liste.length ? `<table class="comp rappro"><tr><th>Formation de l'export</th><th>Ville</th><th>UAI</th><th>Catalogue</th><th>Rentrée ${rentreeCible()}</th><th></th></tr>${liste.map(x => ligne(x.c)).join("")}</table>`
+    ${liste.length ? `<table class="comp rappro"><tr><th>Formation de l'export</th><th>Ville</th><th>UAI</th><th>Catalogue</th><th>Rentrée ${rentreeCible()}</th><th></th></tr>${liste.map((x, i) => ligne(x.c) + (probable && i === 0 && liste.length > 1 ? `<tr class="separateur"><td colspan="6">Autres formations proposées</td></tr>` : "")).join("")}</table>`
       : `<p class="rien">Aucune formation proposée : cherchez par nom d'organisme ou de ville.</p>`}
     <div class="pop-btns"><button class="btn rouge" data-choix="ABSENTE">Elle n'est pas dans l'export</button>${r.Cle_carif ? `<button class="btn gris" data-choix="">Annuler le rapprochement</button>` : ""}
       ${liste.length ? `<button class="btn gris" id="rappro-xlsx">⤓ Lignes de l'export (.xlsx)</button>` : ""}</div>`;
