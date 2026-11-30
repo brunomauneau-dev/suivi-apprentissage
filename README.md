@@ -83,6 +83,8 @@ Sur un mail ouvert, le bouton « Ajouter au suivi » lit l'expéditeur, la date,
 puis ajoute les formations dans la table `Suivi` du document Grist (API, clé personnelle saisie dans les réglages du module).
 Le formulaire s'ouvre dans une petite fenêtre séparée (version 1.4) : elle reste ouverte quand on clique dans le mail pour y chercher
 un téléphone ou une adresse ; un nouveau clic sur le bouton la remplace par celle du mail affiché.
+Comme la fenêtre « + Nouvelle demande » de l'outil, il signale (version 1.7) les fermetures passées de l'organisme et les
+formations déjà ouvertes pour cet établissement, et n'ajoute pas une formation déjà suivie sous le même intitulé.
 Installation : Thunderbird → Modules et thèmes → roue dentée → « Installer un module depuis un fichier… » → le fichier .xpi.
 
 ### REOSUP IUT : accusés de réception et référents (version 1.6.1)

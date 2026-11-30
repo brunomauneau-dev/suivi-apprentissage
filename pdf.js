@@ -39,7 +39,7 @@ const cel = (content, etat, extra) => etat ? { content: txt(content), styles: { 
 function groupesAffiches() {
   const q = norm(recherche);
   const dansOnglet = f => !!f.historique === (onglet === "ouvertes");
-  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre) && (!q || norm(g.nom).includes(q) || norm(f.r.Formation).includes(q) || norm(f.r.Lieu).includes(q));
+  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre) && (!q || correspondRecherche(g.nom, f.r, q));
   const ordre = { saio: 0, attente: 1, nonpub: 2, parcoursup: 3, publie: 3, doublon: 4 };
   return construire(ROWS).map(g => ({ ...g, ferm: fermeturesDuGroupe(g), tot: g.formations.filter(dansOnglet).length,
     formations: g.formations.filter(f => dansOnglet(f) && garde(g, f))

@@ -26,7 +26,8 @@ const POINTS_MAIL = {
 // La campagne de contrôle commence le 1er septembre précédant la rentrée visée
 function debutCampagne() { return Date.UTC(rentreeCible() - 1, 8, 1) / 1000; }
 // Toutes les formations suivies : déjà ouvertes et nouvelles demandes (le site peut être contrôlé dès la demande)
-function perimetreControle() { return ROWS.filter(r => r.Formation); }
+// (une demande vérifiée comme déjà ouverte est la même formation que la ligne « déjà ouverte » : contrôlée une seule fois)
+function perimetreControle() { return ROWS.filter(r => r.Formation && r.Deja_ouverte !== "OUI"); }
 function affDe(id) { return AFFICHAGE.find(a => Number(a.Formation) === id) || null; }
 
 // Résultat d'un contrôle, même règle que la colonne « Conformité » de la table Affichage :
@@ -60,7 +61,7 @@ function listeControle(q, filtre) {
   return perimetreControle()
     .map(r => ({ r, e: etatControle(r) }))
     .filter(x => filtre === "tous" || (filtre === "afaire" ? ["afaire", "incomplet"].includes(x.e.s) : x.e.s === filtre))
-    .filter(x => !q || norm(x.r.Etablissement).includes(q) || norm(x.r.Formation).includes(q) || norm(x.r.Lieu).includes(q))
+    .filter(x => !q || correspondRecherche(x.r.Etablissement, x.r, q))
     .sort((a, b) => String(a.r.Etablissement).localeCompare(String(b.r.Etablissement)) || String(a.r.Formation).localeCompare(String(b.r.Formation)));
 }
 

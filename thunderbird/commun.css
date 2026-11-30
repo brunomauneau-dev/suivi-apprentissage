@@ -11,3 +11,4 @@ textarea { min-height: 96px; resize: vertical; }
 .msg { margin-top: 10px; padding: 8px 10px; border-radius: 7px; font-size: 12.5px; }
 .msg.ok { background: #e3f4ea; color: #1a6b3c; } .msg.ko { background: #fbe6e5; color: #a32724; } .msg.info { background: #e8eefb; color: #1d3f8f; }
 .connu { font-size: 11.5px; color: #1a6b3c; margin-top: 3px; }
+.vigilance { font-size: 11.5px; color: #b34000; background: #fff6e5; border-radius: 6px; padding: 6px 8px; margin-top: 6px; line-height: 1.45; }
