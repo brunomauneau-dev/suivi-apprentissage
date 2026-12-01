@@ -306,6 +306,10 @@ function analyser(r, maintenant) {
   return { ...base, cat_: "saio", next: { cls: "warn", titre: "À faire au SAIO", txt: "Publier au catalogue national" } };
 }
 
+// Ordre des formations dans un établissement : alphabétique et stable. Une formation ne change pas de place quand son état
+// change (UAI passé « à corriger », fiche reçue…) ; ce qui reste à faire se voit aux pastilles et dans les panneaux.
+const ordreFormations = (a, b) => String(a.r.Formation || "").localeCompare(String(b.r.Formation || ""), "fr", { numeric: true, sensitivity: "base" }) || a.r.id - b.r.id;
+
 function construire(rows, maintenant = aujourdhui()) {
   const groupes = new Map();
   for (const r of rows) {
@@ -313,9 +317,8 @@ function construire(rows, maintenant = aujourdhui()) {
     if (!groupes.has(k)) groupes.set(k, { cle: k, nom, formations: [] });
     groupes.get(k).formations.push({ r, ...analyser(r, maintenant) });
   }
-  const ordre = { saio: 0, attente: 1, nonpub: 2, publie: 3, parcoursup: 3, doublon: 4 };
   const gs = [...groupes.values()];
-  for (const g of gs) g.formations.sort((a, b) => ordre[a.cat_] - ordre[b.cat_] || String(a.r.Formation).localeCompare(String(b.r.Formation)));
+  for (const g of gs) g.formations.sort((a, b) => ordreFormations(a, b));
   const actif = g => g.formations.some(f => f.cat_ !== "parcoursup");
   gs.sort((a, b) => (actif(b) - actif(a)) || a.nom.localeCompare(b.nom));
   return gs;
@@ -434,10 +437,9 @@ function rendre() {
   if (onglet === "controle") {
     html = htmlControle(q, filtre);
   } else if (onglet === "ouvertes") {
-    const ordre = { saio: 0, attente: 1, nonpub: 2, parcoursup: 3, publie: 3 };
     html = groupes.map(g => {
       const fs = g.formations.filter(f => garde(g, f))
-        .sort((a, b) => ordre[a.cat_] - ordre[b.cat_] || String(a.r.Formation).localeCompare(String(b.r.Formation)));
+        .sort((a, b) => ordreFormations(a, b));
       if (!fs.length) return "";
       // pastilles et nombre : seulement les formations affichées (filtre et recherche), « sur N » quand une partie est masquée
       const tot = g.formations.length, c = k => fs.filter(f => f.cat_ === k).length, pl = k => k > 1 ? "s" : "";
