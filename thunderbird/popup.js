@@ -66,7 +66,14 @@ function etablissementConnu(lignes, mail, devine) {
 // formation déjà ouverte pour cet établissement (lignes « Origine » sans mail reçu) et fermetures passées sur Parcoursup.
 const MOTS_VIDES = new Set("de du des la le les et en a l d au aux pour par sur dans bts formation formations professionnelle professionnel services production agricole titre apprentissage alternance contrat bac specialite option campus diplome niveau ecole ecoles management commerce cfa site".split(" "));
 const sansAccents = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const jetons = t => new Set(sansAccents(t).split(/[^a-z0-9]+/).filter(x => x.length > 2 && !MOTS_VIDES.has(x)));
+const ABREVIATIONS = { mco: "management commercial operationnel", ndrc: "negociation digitalisation relation client", gpme: "gestion pme",
+  pme: "petite moyenne entreprise", sam: "support action manageriale", gtla: "gestion transports logistique associee", cg: "comptabilite gestion",
+  sio: "services informatiques organisations", ci: "commerce international", ciel: "cybersecurite informatique reseaux electronique",
+  mhr: "management hotellerie restauration", esf: "economie sociale familiale", sp3s: "services prestations secteurs sanitaire social",
+  muc: "management unites commerciales", tp: "titre professionnel", crsa: "conception realisation systemes automatiques",
+  cira: "controle industriel regulation automatique", mspc: "maintenance systemes production connectes", pim: "professions immobilieres" };
+const developper = m => ABREVIATIONS[m] ? ABREVIATIONS[m].split(" ").flatMap(developper) : [m];
+const jetons = t => new Set(sansAccents(t).split(/[^a-z0-9]+/).flatMap(developper).filter(x => x.length > 2 && !MOTS_VIDES.has(x)));
 const colle = t => sansAccents(t).replace(/[^a-z0-9]+/g, "");
 const titreSansSite = t => String(t || "").replace(/\(([^)]*)\)\s*(- en apprentissage)?\s*$/i, "");
 const part = (a, b) => { if (!a.size) return 0; let n = 0; for (const x of a) if (b.has(x)) n++; return n / a.size; };
