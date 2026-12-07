@@ -40,10 +40,9 @@ function groupesAffiches() {
   const q = norm(recherche);
   const dansOnglet = f => !!f.historique === (onglet === "ouvertes");
   const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre) && (!q || correspondRecherche(g.nom, f.r, q));
-  const ordre = { saio: 0, attente: 1, nonpub: 2, parcoursup: 3, publie: 3, doublon: 4 };
   return construire(ROWS).map(g => ({ ...g, ferm: fermeturesDuGroupe(g), tot: g.formations.filter(dansOnglet).length,
     formations: g.formations.filter(f => dansOnglet(f) && garde(g, f))
-      .sort((a, b) => ordre[a.cat_] - ordre[b.cat_] || String(a.r.Formation).localeCompare(String(b.r.Formation))) }))
+      .sort((a, b) => ordreFormations(a, b)) }))
     .filter(g => g.formations.length);
 }
 const pl = n => n > 1 ? "s" : "";

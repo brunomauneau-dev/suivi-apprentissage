@@ -41,6 +41,14 @@ Le bouton « ✓ Vérifiée » (prochaine action) confirme que c'est bien la for
 (Deja_ouverte = OUI, « annuler » pour revenir en arrière) et reste visible avec le filtre « Tous », pastille « déjà ouverte ». La fiche n'est pas proposée à l'envoi par mail pour ces demandes.
 La fenêtre « + Nouvelle demande » le signale aussi pendant la saisie.
 
+## Retrouver les formations dans l'export
+
+Dans la fenêtre « Retrouver dans l'export », la proposition dont l'intitulé contient tous les mots utiles de la formation est marquée
+« le plus probable » (en tête, mots concordants en gras). Les abréviations courantes (MCO, NDRC, GPME, GTLA, SAM, CG, SIO, CI…) sont
+comprises partout où les intitulés sont comparés. Onglet « Formations déjà ouvertes » : « Rapprocher les N formations » sur un
+établissement ouvre un seul écran, une ligne par formation à retrouver, la proposition la plus probable présélectionnée (★) ;
+on corrige ce qui est faux, puis on valide tout d'un coup.
+
 ## Lignes de l'export
 
 Dans la fenêtre « Retrouver dans l'export Carif-Oref », le lien « Lignes de l'export ▸ » sous chaque formation affiche
