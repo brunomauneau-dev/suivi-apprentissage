@@ -165,6 +165,34 @@ function anneeOuverture(h) {
   if (h && h.Publiee_le) { const d = new Date(h.Publiee_le * 1000), a = d.getUTCFullYear() - (d.getUTCMonth() >= 8 ? 0 : 1); return `${a}-${a + 1}`; }
   return `${rentreeCible() - 2}-${rentreeCible() - 1}`;
 }
+// Rattachements à l'export : quelles lignes du suivi pointent vers chaque formation de l'export.
+// Formation déjà ouverte : rattachement choisi (Cle_carif) ; nouvelle demande : choisi, sinon retrouvé depuis sa fiche.
+let LIENS = { cle: null, map: new Map() };
+function cleExportDe(r) {
+  if (r.Cle_carif) return r.Cle_carif === "ABSENTE" ? "" : r.Cle_carif;
+  if (estHistorique(r)) return "";
+  const c = trouverCatalogue(ficheDe(r));
+  return c ? c.Cle_ME : "";
+}
+function rattachements() {
+  const cle = [ROWS, FICHES, CATALOGUE, ROWS.length, FICHES.length, CATALOGUE.length, ROWS.map(r => r.Cle_carif || "").join("|")];
+  if (!LIENS.cle || LIENS.cle.some((v, i) => v !== cle[i])) {
+    const map = new Map();
+    for (const r of ROWS) { const k = cleExportDe(r); if (k) { if (!map.has(k)) map.set(k, []); map.get(k).push(r); } }
+    LIENS = { cle, map };
+  }
+  return LIENS.map;
+}
+const autresRattaches = (cle, id) => cle ? (rattachements().get(cle) || []).filter(x => x.id !== id) : [];
+const decrireLigne = x => `« ${x.Formation} » (${x.g_ta_cod ? "n° " + x.g_ta_cod + ", " : ""}${estHistorique(x) ? "déjà ouverte" : "nouvelle demande"})`;
+// Message commun quand plusieurs lignes du suivi pointent vers la même formation de l'export : ce que c'est, et quoi faire
+function conseilMemeExport(r, autres) {
+  const toutes = [r, ...autres], mixte = toutes.some(estHistorique) && toutes.some(x => !estHistorique(x));
+  return `Cette formation de l'export est aussi rattachée à ${autres.map(decrireLigne).join(", ")}. ` + (mixte
+    ? "Une nouvelle demande et une formation déjà ouverte sur la même formation de l'export : c'est probablement une redemande (« ✓ Vérifiée »), sauf s'il s'agit d'un autre site (« ce n'est pas la même »)."
+    : "Deux sites ? Une seule figure dans l'export : gardez-la pour la bonne ligne, et l'autre est « Elle n'est pas dans l'export ». Même formation publiée deux fois sur Parcoursup ? Vous pouvez garder les deux.");
+}
+
 const doublonDe = r => r.Deja_ouverte === "NON" || r.Publiee === "Publiée" || estHistorique(r) ? [] : dejaOuvertes(r.Etablissement, r.Formation);
 
 function catalogueLie(r) {
@@ -279,11 +307,16 @@ function analyser(r, maintenant) {
     const court = [e[3].s === "ko" ? "UAI" : "", e[4].s === "ko" ? "RNCP" : ""].filter(Boolean).join(" et ") + " à corriger";
     return { ...base, cat_: "attente", depuis: ficheJ, motif: court, next: { cls: "wait", titre: ATT, txt: parts.join(" · ") } };
   }
+  // formations déjà ouvertes rattachées à la même formation de l'export que cette demande
+  const memeExport = cat && r.Publiee !== "Publiée" ? autresRattaches(cat.Cle_ME, r.id).filter(estHistorique) : [];
   if (r.Deja_ouverte === "OUI") {
-    const doublon = doublonDe(r), h = doublon[0];
+    const parTitre = doublonDe(r), doublon = parTitre.length ? parTitre : memeExport, h = doublon[0];
     return { ...base, doublon, verifie: true, cat_: "doublon", next: { cls: "wait", titre: "Déjà ouverte, vérifiée",
       txt: "Suivie dans « Formations déjà ouvertes »" + (h && h.g_ta_cod ? " (n° " + h.g_ta_cod + ")" : "") } };
   }
+  // une demande dont la formation de l'export est déjà rattachée à une formation déjà ouverte : preuve plus sûre qu'un intitulé
+  if (memeExport.length && r.Deja_ouverte !== "NON") return { ...base, doublon: memeExport, doublonExport: true, cat_: "saio",
+    next: { cls: "warn", titre: "À faire au SAIO", txt: "Vérifier : déjà ouverte en " + anneeOuverture(memeExport[0]) + " (même formation de l'export)" } };
   if (!ficheDate) {
     const doublon = doublonDe(r);
     if (doublon.length) return { ...base, doublon, cat_: "saio", next: { cls: "warn", titre: "À faire au SAIO", txt: "Vérifier : déjà ouverte en " + anneeOuverture(doublon[0]) } };
@@ -600,7 +633,7 @@ function ligneDoublon(f) {
   const h = f.doublon[0];
   if (f.verifie) return `<div class="doublon-ligne gris" title="Déjà ouverte : ${esc(h.Formation)}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""}, vérifiée :
     <button class="btn-lien" data-voir-ouverte="${esc(h.Etablissement)}">voir</button> · <button class="btn-lien gris" data-annuler-verif="${f.r.id}">annuler</button></div>`;
-  return `<div class="doublon-ligne" title="Déjà ouverte : ${esc(h.Formation)}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""} :
+  return `<div class="doublon-ligne" title="Déjà ouverte : ${esc(h.Formation)}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""}${f.doublonExport ? ", même formation de l'export" : ""} :
     <button class="btn-lien" data-voir-ouverte="${esc(h.Etablissement)}">voir</button> · <button class="btn-lien" data-suppr-doublon="${f.r.id}">supprimer la demande</button>
     · <button class="btn-lien gris" data-pas-doublon="${f.r.id}">ce n'est pas la même</button></div>`;
 }
@@ -871,31 +904,40 @@ function rapprocherEtab(cle) {
   const parCle = new Map(CATALOGUE.map(c => [c.Cle_ME, c]));
   const etat = c => { const pb = problemesCarif(c);
     return pb.length ? `<span class="ko">✗</span> ${esc(pb.map(x => /archiv/.test(x) ? "diplôme archivé" : "pas de session à la rentrée").join(" · "))}` : '<span class="ok">✓</span> publiable'; };
-  let nbProbables = 0;
-  const lignesHtml = fs.map(f => {
-    const r = f.r, liste = propositions(r), prob = plusProbable(r, liste);
-    if (prob) nbProbables++;
-    const opts = [...(prob ? [prob] : []), ...liste.map(x => x.c).filter(c => c !== prob)];
-    return `<tr><td><b>${esc(r.Formation)}</b>${r.g_ta_cod ? `<div class="rien">Parcoursup n° ${esc(r.g_ta_cod)}</div>` : ""}</td>
-      <td><select data-choix-r="${r.id}"><option value="">— à voir plus tard —</option>
-        ${opts.map(c => `<option value="${esc(c.Cle_ME)}"${c === prob ? " selected" : ""}>${c === prob ? "★ " : ""}${esc(c.Libelle_formation)} — ${esc(c.Ville || "")} (${esc(c.UAI_validee || "")})</option>`).join("")}
+  // une proposition sûre n'est présélectionnée que si elle ne sert qu'à une seule ligne et n'est rattachée à rien d'autre
+  const calc = fs.map(f => { const liste = propositions(f.r); return { f, liste, prob: plusProbable(f.r, liste) }; });
+  const nbParProb = new Map(); calc.forEach(x => x.prob && nbParProb.set(x.prob, (nbParProb.get(x.prob) || 0) + 1));
+  let nbProbables = 0, nbDepartager = 0;
+  const lignesHtml = calc.map(({ f, liste, prob }) => {
+    const r = f.r, opts = [...(prob ? [prob] : []), ...liste.map(x => x.c).filter(c => c !== prob)];
+    const ambigu = prob && (nbParProb.get(prob) > 1 || autresRattaches(prob.Cle_ME, r.id).length > 0);
+    if (prob && !ambigu) nbProbables++;
+    if (ambigu) nbDepartager++;
+    const choisi = ambigu ? null : prob;
+    const num = r.g_ta_cod ? (r.Lien_Parcoursup ? `<a href="${esc(r.Lien_Parcoursup)}" target="_blank" rel="noopener">Parcoursup n° ${esc(r.g_ta_cod)} ↗</a>` : `Parcoursup n° ${esc(r.g_ta_cod)}`) : "";
+    return `<tr><td><b>${esc(r.Formation)}</b><div class="rien">${[r.Lieu ? esc(r.Lieu) : "", num].filter(Boolean).join(" · ")}</div>
+      ${ambigu ? `<div class="avert-export">À départager : la même proposition (★) sert aussi à une autre ligne. Comparez le site et la fiche Parcoursup.</div>` : ""}</td>
+      <td><select data-choix-r="${r.id}"><option value="">— à voir plus tard${opts.length ? ` (${opts.length} proposition${opts.length > 1 ? "s" : ""})` : ""} —</option>
+        ${opts.map(c => `<option value="${esc(c.Cle_ME)}"${c === choisi ? " selected" : ""}>${c === prob ? "★ " : ""}${esc(c.Libelle_formation)} — ${esc(c.Ville || "")} (${esc(c.UAI_validee || "")})</option>`).join("")}
         <option value="ABSENTE">Elle n'est pas dans l'export</option></select>
         <div class="rien etat-choix"></div></td>
       <td><button class="btn-lien" data-detail="${r.id}" title="Ouvrir la fenêtre Retrouver de cette formation">détail</button></td></tr>`;
   }).join("");
   const pop = nouvellePop("pop-fiche");
   pop.innerHTML = `<div class="fiche-tete"><b>Rapprocher les formations de ${esc(g.nom)} avec l'export Carif-Oref</b><button class="btn gris petit" id="pop-fermer">Fermer</button></div>
-    <p class="rien">${fs.length} formations à retrouver · ${nbProbables ? `${nbProbables} proposition${nbProbables > 1 ? "s" : ""} sûre${nbProbables > 1 ? "s" : ""} présélectionnée${nbProbables > 1 ? "s" : ""} (★)` : "aucune proposition sûre"}.
+    <p class="rien">${fs.length} formations à retrouver · ${nbProbables ? `${nbProbables} proposition${nbProbables > 1 ? "s" : ""} sûre${nbProbables > 1 ? "s" : ""} présélectionnée${nbProbables > 1 ? "s" : ""} (★)` : "aucune proposition sûre"}${nbDepartager ? ` · ${nbDepartager} à départager` : ""}.
       Vérifiez chaque ligne, corrigez si besoin, puis validez. « À voir plus tard » laisse la formation à retrouver.</p>
     <table class="comp rappro-etab"><tr><th>Formation déjà ouverte</th><th>Formation de l'export</th><th></th></tr>${lignesHtml}</table>
     <div class="pop-btns"><button class="btn" id="re-valider"></button><button class="btn gris" id="re-annuler">Annuler</button></div>`;
   placer(pop, null);
   const selects = [...pop.querySelectorAll("[data-choix-r]")], bv = document.getElementById("re-valider");
   const maj_ = () => {
-    const usage = new Map(); selects.forEach(x => usage.set(x.value, (usage.get(x.value) || 0) + 1));
     for (const sel of selects) {
-      const c = parCle.get(sel.value), z = sel.parentElement.querySelector(".etat-choix");
-      z.innerHTML = c ? `${esc(c.Formateur_RS || "")} · ${etat(c)}${usage.get(sel.value) > 1 ? ' · <span class="ko">choisie aussi pour une autre formation</span>' : ""}`
+      const id = Number(sel.dataset.choixR), r = ROWS.find(x => x.id === id), c = parCle.get(sel.value), z = sel.parentElement.querySelector(".etat-choix");
+      // autres lignes qui pointent vers la même formation : choisies sur cet écran, ou déjà rattachées ailleurs
+      const autres = c ? [...selects.filter(x => x !== sel && x.value === sel.value).map(x => ROWS.find(y => y.id === Number(x.dataset.choixR))),
+        ...autresRattaches(c.Cle_ME, id)].filter(Boolean) : [];
+      z.innerHTML = c ? `${esc(c.Formateur_RS || "")} · ${etat(c)}${autres.length ? `<div class="avert-export">⚠ ${esc(conseilMemeExport(r, autres))}</div>` : ""}`
         : sel.value === "ABSENTE" ? "Sera marquée « non publiable : absente de l'export »." : "";
     }
     const n = selects.filter(x => x.value).length;
@@ -911,7 +953,9 @@ function rapprocherEtab(cle) {
   bv.addEventListener("click", async () => {
     const choix = selects.filter(x => x.value).map(x => ({ id: Number(x.dataset.choixR), cle: x.value }));
     const cles = choix.map(x => x.cle).filter(k => k !== "ABSENTE");
-    if (new Set(cles).size < cles.length && !confirm("La même formation de l'export est choisie pour plusieurs formations. Valider quand même ?")) return;
+    const paires = [...new Set(cles)].filter(k => cles.filter(x => x === k).length > 1)
+      .map(k => `${choix.filter(x => x.cle === k).map(x => "n° " + (ROWS.find(y => y.id === x.id).g_ta_cod || x.id)).join(" et ")} → ${parCle.get(k).Libelle_formation} (${parCle.get(k).Ville || ""})`);
+    if (paires.length && !confirm(`Ces formations sont rattachées à la même formation de l'export :\n${paires.join("\n")}\n\nValider quand même ?`)) return;
     fermerPop();
     if (DEMO) { for (const x of choix) ROWS.find(r => r.id === x.id).Cle_carif = x.cle; rendre(); return; }
     await actions([["BulkUpdateRecord", "Suivi", choix.map(x => x.id), { Cle_carif: choix.map(x => x.cle) }]]);
@@ -941,7 +985,8 @@ function rapprocher(id, recherche) {
   const ligne = c => {
     const pb = problemesCarif(c);
     return `<tr class="${lie && lie.Cle_ME === c.Cle_ME ? "choisi" : ""}${c === probable ? " probable" : ""}"><td>${c === probable ? '<span class="tag ok badge-probable">le plus probable</span> ' : ""}<span class="libelle-export">${surligner(c.Libelle_formation, qIntitule)}</span><div class="rien">${esc(c.Formateur_RS)}${c.Gestionnaire_RS && c.Gestionnaire_RS !== c.Formateur_RS ? " · gest. " + esc(c.Gestionnaire_RS) : ""}</div>
-      <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button></td>
+      <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button>
+      ${(a => a.length ? `<div class="avert-export" title="${esc(conseilMemeExport(r, a))}">Déjà rattachée à ${esc(a.map(decrireLigne).join(", "))}</div>` : "")(autresRattaches(c.Cle_ME, r.id))}</td>
       <td>${esc(c.Ville)} ${esc(String(c.CP || "").slice(0, 2))}</td><td>${esc(c.UAI_validee)}</td><td>${esc(c.Statut_catalogue)}</td>
       <td>${pb.length ? '<span class="ko">✗</span> ' + esc(pb.map(x => /archiv/.test(x) ? "diplôme archivé" : "pas de session à la rentrée").join(" · ")) + `<div class="rien">${esc(texteRentree(c))}</div>` : '<span class="ok">✓</span> publiable'}</td>
       <td><button class="btn petit vert" data-choix="${esc(c.Cle_ME)}">C'est celle-ci</button></td></tr>`;
@@ -1292,7 +1337,8 @@ function voirFiche(id) {
       ${comp.map(([l, a, b, eg]) => `<tr><td>${esc(l)}</td><td>${esc(a)}</td><td>${esc(b)}</td><td>${ok(eg)}</td></tr>`).join("")}</table>
       <p class="rien">Formation trouvée : ${esc(c.Libelle_formation)} — ${esc(c.Formateur_RS)} (${esc(c.Ville)}) · catalogue général : ${esc(c.Statut_catalogue)}
         · <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button>
-        · <button class="btn-lien" id="fiche-rappro" title="Si la formation retrouvée n'est pas la bonne">changer la formation de l'export</button></p>`
+        · <button class="btn-lien" id="fiche-rappro" title="Si la formation retrouvée n'est pas la bonne">changer la formation de l'export</button></p>
+      ${(a => a.length ? `<p class="avert-export">⚠ ${esc(conseilMemeExport(r, a))}</p>` : "")(autresRattaches(c.Cle_ME, r.id))}`
       : `<p class="rien">${CATALOGUE.length ? `Formation non trouvée dans l'export : vérifier les codes (SIRET, UAI, RNCP, code diplôme) ou la déclaration au Carif-Oref.
         <button class="btn-lien" id="fiche-rappro">Retrouver dans l'export</button>` : "Aucun export Carif-Oref importé."}</p>`}
     <h3>Ma vérification</h3>
