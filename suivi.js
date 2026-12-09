@@ -185,6 +185,15 @@ function rattachements() {
 }
 const autresRattaches = (cle, id) => cle ? (rattachements().get(cle) || []).filter(x => x.id !== id) : [];
 const decrireLigne = x => `« ${x.Formation} » (${x.g_ta_cod ? "n° " + x.g_ta_cod + ", " : ""}${estHistorique(x) ? "déjà ouverte" : "nouvelle demande"})`;
+// Désignation courte d'une ligne (« n° 51709 (déjà ouverte) ») pour les mentions ; l'explication complète va en info-bulle
+const decrireCourt = x => (x.g_ta_cod ? "n° " + x.g_ta_cod : "« " + x.Formation + " »") + (estHistorique(x) ? " (déjà ouverte)" : " (nouvelle demande)");
+// Nouvelles demandes qui portent sur une formation déjà ouverte (même formation de l'export, ou intitulé correspondant),
+// sauf celles marquées « ce n'est pas la même »
+function demandesSur(h) {
+  const k = cleExportDe(h);
+  return ROWS.filter(x => !estHistorique(x) && x.Deja_ouverte !== "NON" && x.Publiee !== "Publiée"
+    && ((k && cleExportDe(x) === k) || doublonDe(x).includes(h)));
+}
 // Message commun quand plusieurs lignes du suivi pointent vers la même formation de l'export : ce que c'est, et quoi faire
 function conseilMemeExport(r, autres) {
   const toutes = [r, ...autres], mixte = toutes.some(estHistorique) && toutes.some(x => !estHistorique(x));
@@ -316,7 +325,7 @@ function analyser(r, maintenant) {
   }
   // une demande dont la formation de l'export est déjà rattachée à une formation déjà ouverte : preuve plus sûre qu'un intitulé
   if (memeExport.length && r.Deja_ouverte !== "NON") return { ...base, doublon: memeExport, doublonExport: true, cat_: "saio",
-    next: { cls: "warn", titre: "À faire au SAIO", txt: "Vérifier : déjà ouverte en " + anneeOuverture(memeExport[0]) + " (même formation de l'export)" } };
+    next: { cls: "warn", titre: "À faire au SAIO", txt: "Vérifier : déjà ouverte en " + anneeOuverture(memeExport[0]) } };
   if (!ficheDate) {
     const doublon = doublonDe(r);
     if (doublon.length) return { ...base, doublon, cat_: "saio", next: { cls: "warn", titre: "À faire au SAIO", txt: "Vérifier : déjà ouverte en " + anneeOuverture(doublon[0]) } };
@@ -633,7 +642,7 @@ function ligneDoublon(f) {
   const h = f.doublon[0];
   if (f.verifie) return `<div class="doublon-ligne gris" title="Déjà ouverte : ${esc(h.Formation)}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""}, vérifiée :
     <button class="btn-lien" data-voir-ouverte="${esc(h.Etablissement)}">voir</button> · <button class="btn-lien gris" data-annuler-verif="${f.r.id}">annuler</button></div>`;
-  return `<div class="doublon-ligne" title="Déjà ouverte : ${esc(h.Formation)}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""}${f.doublonExport ? ", même formation de l'export" : ""} :
+  return `<div class="doublon-ligne" title="Déjà ouverte : ${esc(h.Formation)}${f.doublonExport ? " — même formation de l'export" : " — intitulé correspondant"}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""} :
     <button class="btn-lien" data-voir-ouverte="${esc(h.Etablissement)}">voir</button> · <button class="btn-lien" data-suppr-doublon="${f.r.id}">supprimer la demande</button>
     · <button class="btn-lien gris" data-pas-doublon="${f.r.id}">ce n'est pas la même</button></div>`;
 }
@@ -654,8 +663,12 @@ function ligneOuverte(g, f) {
     const bonne = d.find(x => x.t >= a && x.t <= b);
     ses = rok === false ? `${ko} ${d.length ? "dernière : " + d[d.length - 1].txt : "aucune pour " + rentreeCible()}` : rok ? `${ok} ${bonne ? bonne.txt : rentreeCible()}` : "?";
   }
+  if (c) export_ += `<button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">ligne de l'export ▸</button>`;
+  const dem = demandesSur(r);
+  const mentionDemande = dem.length ? `<div class="mention-demande" title="${esc(dem.map(x => x.Formation).join(" · "))}">🔁 Fait l'objet d'une demande en ${dem.map(x => x.Mail_recu ? new Date(x.Mail_recu * 1000).getUTCFullYear() : "").filter(Boolean).sort().pop() || new Date().getFullYear()}
+    · <button class="btn-lien" data-voir-demande="${esc(r.Etablissement)}">voir la demande</button></div>` : "";
   return `<tr class="ligne-o">
-    <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "")}</b>${boutonMenuF(r, false)}${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${noteFermeture(r)}${resumeNotes(r)}</td>
+    <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "")}</b>${boutonMenuF(r, false)}${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${mentionDemande}${noteFermeture(r)}${resumeNotes(r)}</td>
     <td class="export">${export_}</td><td class="ck">${dip}</td><td class="ck">${ses}</td>
     <td class="statut">${pastille(f)}</td></tr>`;
 }
@@ -746,6 +759,13 @@ function brancher(zone) {
   zone.querySelectorAll("[data-mail]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); preparerMail(b.dataset.mail, null, b); }));
   zone.querySelectorAll("[data-fiche]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); voirFiche(Number(b.dataset.fiche)); }));
   zone.querySelectorAll("[data-rappro]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); rapprocher(Number(b.dataset.rappro)); }));
+  zone.querySelectorAll("[data-lignes]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); basculerLignes(b); }));
+  zone.querySelectorAll("[data-voir-demande]").forEach(b => b.addEventListener("click", ev => {
+    ev.stopPropagation();
+    onglet = "demandes"; filtre = "tous"; recherche = b.dataset.voirDemande;
+    const q = document.getElementById("q"); if (q) q.value = recherche;
+    rendre();
+  }));
   zone.querySelectorAll("[data-rappro-etab]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); rapprocherEtab(b.dataset.rapproEtab); }));
   zone.querySelectorAll("[data-suppr-doublon]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); supprimerFormation(Number(b.dataset.supprDoublon)); }));
   zone.querySelectorAll("[data-verifie]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); maj(Number(b.dataset.verifie), { Deja_ouverte: "OUI" }); }));
@@ -916,11 +936,11 @@ function rapprocherEtab(cle) {
     const choisi = ambigu ? null : prob;
     const num = r.g_ta_cod ? (r.Lien_Parcoursup ? `<a href="${esc(r.Lien_Parcoursup)}" target="_blank" rel="noopener">Parcoursup n° ${esc(r.g_ta_cod)} ↗</a>` : `Parcoursup n° ${esc(r.g_ta_cod)}`) : "";
     return `<tr><td><b>${esc(r.Formation)}</b><div class="rien">${[r.Lieu ? esc(r.Lieu) : "", num].filter(Boolean).join(" · ")}</div>
-      ${ambigu ? `<div class="avert-export">À départager : la même proposition (★) sert aussi à une autre ligne. Comparez le site et la fiche Parcoursup.</div>` : ""}</td>
+      ${ambigu ? `<span class="pastille-vig" title="La même proposition (★) sert aussi à une autre ligne : comparez le site et la fiche Parcoursup avant de choisir.">à départager</span>` : ""}</td>
       <td><select data-choix-r="${r.id}"><option value="">— à voir plus tard${opts.length ? ` (${opts.length} proposition${opts.length > 1 ? "s" : ""})` : ""} —</option>
         ${opts.map(c => `<option value="${esc(c.Cle_ME)}"${c === choisi ? " selected" : ""}>${c === prob ? "★ " : ""}${esc(c.Libelle_formation)} — ${esc(c.Ville || "")} (${esc(c.UAI_validee || "")})</option>`).join("")}
         <option value="ABSENTE">Elle n'est pas dans l'export</option></select>
-        <div class="rien etat-choix"></div></td>
+        <div class="rien etat-choix"></div><button class="btn-lien" data-lignes-de="${r.id}" hidden>ligne de l'export ▸</button></td>
       <td><button class="btn-lien" data-detail="${r.id}" title="Ouvrir la fenêtre Retrouver de cette formation">détail</button></td></tr>`;
   }).join("");
   const pop = nouvellePop("pop-fiche");
@@ -937,8 +957,12 @@ function rapprocherEtab(cle) {
       // autres lignes qui pointent vers la même formation : choisies sur cet écran, ou déjà rattachées ailleurs
       const autres = c ? [...selects.filter(x => x !== sel && x.value === sel.value).map(x => ROWS.find(y => y.id === Number(x.dataset.choixR))),
         ...autresRattaches(c.Cle_ME, id)].filter(Boolean) : [];
-      z.innerHTML = c ? `${esc(c.Formateur_RS || "")} · ${etat(c)}${autres.length ? `<div class="avert-export">⚠ ${esc(conseilMemeExport(r, autres))}</div>` : ""}`
+      z.innerHTML = c ? `${esc(c.Formateur_RS || "")} · ${etat(c)}${autres.length ? ` <span class="pastille-vig" title="${esc(conseilMemeExport(r, autres))}">⚠ aussi choisie pour ${esc(autres.map(x => x.g_ta_cod ? "le n° " + x.g_ta_cod : "« " + x.Formation + " »").join(", "))}</span>` : ""}`
         : sel.value === "ABSENTE" ? "Sera marquée « non publiable : absente de l'export »." : "";
+      // lien vers la ligne de l'export de la proposition choisie (replie la ligne affichée si le choix change)
+      const bl = sel.closest("td").querySelector("[data-lignes-de]"), tr = sel.closest("tr"), suiv = tr.nextElementSibling;
+      if (suiv && suiv.dataset.lignesDe && suiv.dataset.lignesDe !== sel.value) { suiv.remove(); bl.textContent = "ligne de l'export ▸"; }
+      bl.hidden = !c; bl.dataset.lignes = c ? c.Cle_ME : "";
     }
     const n = selects.filter(x => x.value).length;
     bv.textContent = n ? `Valider ${n > 1 ? "les " + n + " rapprochements" : "le rapprochement"}` : "Rien à valider";
@@ -950,6 +974,7 @@ function rapprocherEtab(cle) {
   document.getElementById("pop-fermer").addEventListener("click", fer);
   document.getElementById("re-annuler").addEventListener("click", fer);
   pop.querySelectorAll("[data-detail]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); rapprocher(Number(b.dataset.detail)); }));
+  pop.querySelectorAll("[data-lignes-de]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); if (b.dataset.lignes) basculerLignes(b); }));
   bv.addEventListener("click", async () => {
     const choix = selects.filter(x => x.value).map(x => ({ id: Number(x.dataset.choixR), cle: x.value }));
     const cles = choix.map(x => x.cle).filter(k => k !== "ABSENTE");
@@ -986,7 +1011,7 @@ function rapprocher(id, recherche) {
     const pb = problemesCarif(c);
     return `<tr class="${lie && lie.Cle_ME === c.Cle_ME ? "choisi" : ""}${c === probable ? " probable" : ""}"><td>${c === probable ? '<span class="tag ok badge-probable">le plus probable</span> ' : ""}<span class="libelle-export">${surligner(c.Libelle_formation, qIntitule)}</span><div class="rien">${esc(c.Formateur_RS)}${c.Gestionnaire_RS && c.Gestionnaire_RS !== c.Formateur_RS ? " · gest. " + esc(c.Gestionnaire_RS) : ""}</div>
       <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button>
-      ${(a => a.length ? `<div class="avert-export" title="${esc(conseilMemeExport(r, a))}">Déjà rattachée à ${esc(a.map(decrireLigne).join(", "))}</div>` : "")(autresRattaches(c.Cle_ME, r.id))}</td>
+      ${(a => a.length ? `<div class="mention-export" title="${esc(conseilMemeExport(r, a))}">⚠ Aussi rattachée à : ${esc(a.map(decrireCourt).join(", "))}</div>` : "")(autresRattaches(c.Cle_ME, r.id))}</td>
       <td>${esc(c.Ville)} ${esc(String(c.CP || "").slice(0, 2))}</td><td>${esc(c.UAI_validee)}</td><td>${esc(c.Statut_catalogue)}</td>
       <td>${pb.length ? '<span class="ko">✗</span> ' + esc(pb.map(x => /archiv/.test(x) ? "diplôme archivé" : "pas de session à la rentrée").join(" · ")) + `<div class="rien">${esc(texteRentree(c))}</div>` : '<span class="ok">✓</span> publiable'}</td>
       <td><button class="btn petit vert" data-choix="${esc(c.Cle_ME)}">C'est celle-ci</button></td></tr>`;
@@ -1338,7 +1363,7 @@ function voirFiche(id) {
       <p class="rien">Formation trouvée : ${esc(c.Libelle_formation)} — ${esc(c.Formateur_RS)} (${esc(c.Ville)}) · catalogue général : ${esc(c.Statut_catalogue)}
         · <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button>
         · <button class="btn-lien" id="fiche-rappro" title="Si la formation retrouvée n'est pas la bonne">changer la formation de l'export</button></p>
-      ${(a => a.length ? `<p class="avert-export">⚠ ${esc(conseilMemeExport(r, a))}</p>` : "")(autresRattaches(c.Cle_ME, r.id))}`
+      ${(a => a.length ? `<p class="mention-export" title="${esc(conseilMemeExport(r, a))}">⚠ Aussi rattachée à : ${esc(a.map(decrireCourt).join(", "))}</p>` : "")(autresRattaches(c.Cle_ME, r.id))}`
       : `<p class="rien">${CATALOGUE.length ? `Formation non trouvée dans l'export : vérifier les codes (SIRET, UAI, RNCP, code diplôme) ou la déclaration au Carif-Oref.
         <button class="btn-lien" id="fiche-rappro">Retrouver dans l'export</button>` : "Aucun export Carif-Oref importé."}</p>`}
     <h3>Ma vérification</h3>
@@ -1499,13 +1524,13 @@ async function basculerLignes(bouton) {
   const cle = bouton.dataset.lignes, hote = bouton.closest("tr") || bouton.closest("p");
   if (!hote) return;
   const suivant = hote.nextElementSibling;
-  if (suivant && suivant.dataset.lignesDe === cle) { suivant.remove(); bouton.textContent = "Lignes de l'export ▸"; return; }
+  if (suivant && suivant.dataset.lignesDe === cle) { suivant.remove(); bouton.textContent = bouton.textContent.replace(/[▸▾]\s*$/, "▸"); return; }
   const zone = document.createElement(hote.tagName === "TR" ? "tr" : "div");
   zone.dataset.lignesDe = cle;
   const remplir = html => { zone.innerHTML = hote.tagName === "TR" ? `<td colspan="${hote.children.length}">${html}</td>` : html; };
   remplir(`<p class="rien">Lecture des lignes de l'export…</p>`);
   hote.after(zone);
-  bouton.textContent = "Lignes de l'export ▾";
+  bouton.textContent = bouton.textContent.replace(/[▸▾]\s*$/, "▾");
   try { remplir(tableLignes((await lignesExport([cle]))[0])); }
   catch (e) { remplir(`<p class="rien">Lignes indisponibles : ${esc(e && e.message || e)}</p>`); }
 }
