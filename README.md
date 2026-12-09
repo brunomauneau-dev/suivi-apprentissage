@@ -40,6 +40,10 @@ Sous son nom : le n° Parcoursup de la formation ouverte, « voir », « supprim
 Le bouton « ✓ Vérifiée » (prochaine action) confirme que c'est bien la formation déjà ouverte : la demande sort des « à faire »
 (Deja_ouverte = OUI, « annuler » pour revenir en arrière) et reste visible avec le filtre « Tous », pastille « déjà ouverte ». La fiche n'est pas proposée à l'envoi par mail pour ces demandes.
 La fenêtre « + Nouvelle demande » le signale aussi pendant la saisie.
+Une demande dont la formation de l'export (retrouvée depuis la fiche ou choisie) est déjà rattachée à une formation déjà ouverte
+est signalée de la même façon, « même formation de l'export » : c'est une preuve plus sûre qu'un intitulé proche.
+Partout (fiche, « Retrouver », rapprochement par établissement), une formation de l'export rattachée à plusieurs lignes du suivi
+est signalée avec ces lignes et la conduite à tenir.
 
 ## Retrouver les formations dans l'export
 

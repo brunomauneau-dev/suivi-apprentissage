@@ -10,7 +10,7 @@
 <script src="notes.js?v=9" defer></script>
 <script src="pdf.js?v=7" defer></script>
 <script src="fermetures.js?v=2" defer></script>
-<script src="suivi.js?v=72" defer></script>
+<script src="suivi.js?v=74" defer></script>
 <style>
   :root {
     --bg: #f6f6f6; --card: #ffffff; --text: #1e1e1e; --muted: #666; --line: #e5e5e5;
@@ -147,6 +147,11 @@
   .ligne-recherche { display: flex; gap: 6px; margin: 8px 0; } .ligne-recherche input { flex: 1; padding: 5px 8px; border: 1px solid #cfd5df; border-radius: 6px; font: inherit; }
   table.rappro td { vertical-align: top; } table.rappro tr.choisi td { background: #e3f4ea; }
   table.rappro-etab select { width: 100%; font: inherit; font-size: 12.5px; padding: 3px; } table.rappro-etab td { vertical-align: top; }
+  .mention-demande { font-size: 12px; color: var(--blue); margin-top: 2px; } .mention-demande .btn-lien { font-size: 12px; }
+  .mention-export { font-size: 12px; color: var(--amber); margin: 2px 0 0; cursor: help; }
+  .pastille-vig { display: inline-block; font-size: 11.5px; color: var(--amber); background: var(--amber-bg); border-radius: 999px; padding: 1px 8px; margin-top: 3px; cursor: help; }
+  td.export .btn-lien[data-lignes] { display: block; margin-top: 2px; }
+  .avert-export { font-size: 12px; color: var(--amber); background: var(--amber-bg); border-radius: 6px; padding: 4px 8px; margin-top: 4px; line-height: 1.4; }
   table.rappro tr.probable td { background: #f2faf4; } .badge-probable { font-size: 11px; padding: 1px 7px; margin-right: 4px; }
   .libelle-export { font-weight: 400; } .libelle-export b { font-weight: 700; }
   table.rappro tr.separateur td { background: var(--grey-bg, #f0f0f0); color: var(--muted); font-size: 12px; padding: 4px 8px; }
