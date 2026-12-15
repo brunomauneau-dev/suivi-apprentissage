@@ -60,7 +60,8 @@ organisme et du même type de diplôme sont aussi proposées. Les rapprochements
 différent, diplôme différent, même formation de l'export qu'une autre formation déjà ouverte) sont signalés « à revoir »,
 avec un filtre « Rapprochements à revoir » et la mention dans le PDF.
 Indices : sous chaque proposition, des pastilles ✓ / ≈ / ✗ disent ce qui concorde ou non (type de diplôme, site, mots de
-l'intitulé, organisme identifié par les fiches de l'établissement, session à la rentrée ; « même RNCP qu'une demande » et
+l'intitulé, « même UAI / même SIRET qu'une demande » quand l'organisme figure sur la fiche d'une nouvelle demande du même
+établissement, session à la rentrée ; « même RNCP qu'une demande » et
 « autre organisme » sont de simples informations). Les SIRET / UAI des fiches reçues pour les nouvelles demandes du même
 établissement servent d'indice pour ses formations déjà ouvertes : leurs formations de l'export sont proposées en premier.
 Les propositions sont classées par indices concordants. Un organisme au nom proche (« THETA FORMATION CONTINUE » pour

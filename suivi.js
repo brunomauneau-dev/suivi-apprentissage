@@ -1004,13 +1004,14 @@ function indices(r, c, ie) {
   if (te) out.push([memeType(r, c) === false ? "ko" : memeType(r, c) ? "ok" : "neutre", te]);
   if (si !== null) out.push([si ? "ok" : "ko", c.Ville || "site"]);
   if (q.size) out.push([pi >= 0.99 ? "ok" : pi >= 0.5 ? "moyen" : "ko", pi >= 0.99 ? "intitulé" : `intitulé ${Math.round(pi * q.size)}/${q.size} mots`]);
-  if (ie && parIndicesEtab(c, ie)) out.push(["ok", "organisme des fiches"]);
-  else if (!memeNomColle(r.Etablissement, c) && !colle(c.Formateur_RS || "").includes(colle(r.Etablissement || "")) && !colle(r.Etablissement || "").includes(colle(c.Formateur_RS || "") || "-")) out.push(["neutre", "autre organisme"]);
-  if (ie && c._rncp && ie.rncps.has(c._rncp)) out.push(["neutre", "même RNCP qu'une demande"]);   // information, pas une preuve
+  if (ie && parIndicesEtab(c, ie)) out.push(["ok", ie.uais.has(c._uai) ? "même UAI qu'une demande" : "même SIRET qu'une demande",
+    "Le même organisme (UAI ou SIRET) figure sur la fiche d'une nouvelle demande de cet établissement, ou sur sa formation de l'export"]);
+  else if (!memeNomColle(r.Etablissement, c) && !colle(c.Formateur_RS || "").includes(colle(r.Etablissement || "")) && !colle(r.Etablissement || "").includes(colle(c.Formateur_RS || "") || "-")) out.push(["neutre", "autre organisme", "Le nom de l'organisme dans l'export ne correspond pas à celui de l'établissement"]);
+  if (ie && c._rncp && ie.rncps.has(c._rncp)) out.push(["neutre", "même RNCP qu'une demande", "Même certification qu'une nouvelle demande de cet établissement : simple information, ce n'est pas forcément la même formation"]);   // information, pas une preuve
   if (rok !== null) out.push([rok ? "ok" : "ko", rok ? "session " + rentreeCible() : "pas de session " + rentreeCible()]);
   return out;
 }
-const pastillesIndices = l => l.map(([k, t]) => `<span class="ind ${k}">${k === "ok" ? "✓" : k === "ko" ? "✗" : k === "moyen" ? "≈" : "·"} ${esc(t)}</span>`).join("");
+const pastillesIndices = l => l.map(([k, t, aide]) => `<span class="ind ${k}"${aide ? ` title="${esc(aide)}"` : ""}>${k === "ok" ? "✓" : k === "ko" ? "✗" : k === "moyen" ? "≈" : "·"} ${esc(t)}</span>`).join("");
 const forceIndices = l => l.reduce((n, [k]) => n + (k === "ok" ? 2 : k === "moyen" ? 1 : k === "ko" ? -2 : 0), 0);
 
 function propositions(r) {
