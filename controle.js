@@ -29,6 +29,8 @@ function debutCampagne() { return Date.UTC(rentreeCible() - 1, 8, 1) / 1000; }
 // (une demande vérifiée comme déjà ouverte est la même formation que la ligne « déjà ouverte » : contrôlée une seule fois)
 // (une demande jugée non publiable n'est pas contrôlée non plus)
 function perimetreControle() { return ROWS.filter(r => r.Formation && r.Deja_ouverte !== "OUI" && r.Decision !== "Non publiable"); }
+// Regroupement par établissement : même clé que les autres onglets (« TALIS » et « Talis » ensemble)
+const cleEtabC = r => norm(r.Etablissement || "Sans établissement");
 function affDe(id) { return AFFICHAGE.find(a => Number(a.Formation) === id) || null; }
 
 // Résultat d'un contrôle, même règle que la colonne « Conformité » de la table Affichage :
@@ -63,7 +65,7 @@ function listeControle(q, filtre) {
     .map(r => ({ r, e: etatControle(r) }))
     .filter(x => filtre === "tous" || (filtre === "afaire" ? ["afaire", "incomplet"].includes(x.e.s) : x.e.s === filtre))
     .filter(x => !q || correspondRecherche(x.r.Etablissement, x.r, q))
-    .sort((a, b) => String(a.r.Etablissement).localeCompare(String(b.r.Etablissement)) || String(a.r.Formation).localeCompare(String(b.r.Formation)));
+    .sort((a, b) => cleEtabC(a.r).localeCompare(cleEtabC(b.r)) || String(a.r.Formation).localeCompare(String(b.r.Formation)));
 }
 
 function dateLongue(sec) { return sec ? new Date(sec * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC" }) : ""; }
@@ -73,10 +75,10 @@ function htmlControle(q, filtre) {
   if (!liste.length) { CTRL_SEL = null; return `<div class="empty">${perimetreControle().length ? "Aucune formation ne correspond." : "Aucune formation ouverte sur Parcoursup à contrôler."}</div>`; }
   if (CTRL_SEL && !liste.some(x => x.r.id === CTRL_SEL)) { CTRL_SEL = null; CTRL_BROUILLON = null; }
   const groupes = new Map();
-  for (const x of liste) { const k = x.r.Etablissement || "Sans établissement"; if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(x); }
+  for (const x of liste) { const k = cleEtabC(x.r); if (!groupes.has(k)) groupes.set(k, { nom: x.r.Etablissement || "Sans établissement", xs: [] }); groupes.get(k).xs.push(x); }
   const sel = CTRL_SEL ? ROWS.find(r => r.id === CTRL_SEL) : null;
-  const items = [...groupes].map(([nom, xs]) => {
-    const ouvert = CTRL_OUVERTS.has(nom) || !!q || (sel && (sel.Etablissement || "Sans établissement") === nom);
+  const items = [...groupes].map(([cle, { nom, xs }]) => {
+    const ouvert = CTRL_OUVERTS.has(cle) || !!q || (sel && cleEtabC(sel) === cle);
     const c = s => xs.filter(x => x.e.s === s).length;
     const resume = [c("afaire") + c("incomplet") ? `<span class="tag warn">${c("afaire") + c("incomplet")} à contrôler</span>` : "",
       c("ko") ? `<span class="tag ko">${c("ko")} non conforme${c("ko") > 1 ? "s" : ""}</span>` : "", c("surv") ? `<span class="tag wait">${c("surv")} à surveiller</span>` : "",
@@ -87,7 +89,7 @@ function htmlControle(q, filtre) {
       return `<button class="c-item${r.id === CTRL_SEL ? " sel" : ""}" data-ctrl="${r.id}"><span class="c-pt ${e.s}"></span>
         <span><b>${esc(r.Formation)}</b><small>${esc(info)}</small></span></button>`;
     }).join("") : "";
-    return `<div class="c-groupe${ouvert ? " open" : ""}"><button class="c-etab" data-ctrl-etab="${esc(nom)}"><span class="chev">${ouvert ? "▼" : "▶"}</span>
+    return `<div class="c-groupe${ouvert ? " open" : ""}"><button class="c-etab" data-ctrl-etab="${esc(cle)}"><span class="chev">${ouvert ? "▼" : "▶"}</span>
       <span><b>${esc(nom)}</b><small>${xs.length} formation${xs.length > 1 ? "s" : ""}</small></span><span class="c-tags">${resume}</span></button>${forms}</div>`;
   }).join("");
   return `<div class="c-grille"><div class="card-c c-liste">${items}</div><div class="card-c c-det">${CTRL_SEL ? detailControle(liste)
@@ -114,7 +116,7 @@ function detailControle(liste) {
       `<button class="${b[c.col] === val ? "on " + cls : ""}" data-crit="${c.col}" data-val="${esc(val)}">${esc(lib)}</button>`).join("")}</span></td></tr>`).join("");
   const res = { incomplet: ["wait", "à compléter (3 premiers critères)"], ok: ["ok", "Conforme"], surv: ["warn", "À surveiller (exclusivité Parcoursup non mentionnée)"],
     ko: ["ko", `Non conforme (${v.n} point${v.n > 1 ? "s" : ""})`] }[v.s];
-  const i = liste.findIndex(x => x.r.id === r.id), suivant = liste[i + 1] && liste[i + 1].r.Etablissement === r.Etablissement ? liste[i + 1] : null;
+  const i = liste.findIndex(x => x.r.id === r.id), suivant = liste[i + 1] && cleEtabC(liste[i + 1].r) === cleEtabC(r) ? liste[i + 1] : null;
   return `<h2>${esc(r.Formation)}</h2>
     <div class="c-sous">${esc(r.Etablissement || "")}${r.Lieu ? " · " + esc(r.Lieu) : ""}${r.g_ta_cod ? " · fiche Parcoursup n° " + esc(r.g_ta_cod) : ""}</div>
     <div class="c-liens">
@@ -139,9 +141,9 @@ function brancherControle(zone) {
   zone.querySelectorAll("[data-ctrl]").forEach(x => x.addEventListener("click", () => { CTRL_SEL = Number(x.dataset.ctrl); CTRL_BROUILLON = null; rendre(); }));
   zone.querySelectorAll("[data-ctrl-etab]").forEach(x => x.addEventListener("click", () => {
     const k = x.dataset.ctrlEtab, sel = CTRL_SEL ? ROWS.find(r => r.id === CTRL_SEL) : null;
-    if (CTRL_OUVERTS.has(k) || (sel && (sel.Etablissement || "Sans établissement") === k)) {
+    if (CTRL_OUVERTS.has(k) || (sel && cleEtabC(sel) === k)) {
       CTRL_OUVERTS.delete(k);
-      if (sel && (sel.Etablissement || "Sans établissement") === k) { CTRL_SEL = null; CTRL_BROUILLON = null; }
+      if (sel && cleEtabC(sel) === k) { CTRL_SEL = null; CTRL_BROUILLON = null; }
     } else CTRL_OUVERTS.add(k);
     rendre();
   }));
@@ -190,7 +192,7 @@ async function enregistrerControle(avecMail) {
   const b = CTRL_BROUILLON, r = ROWS.find(x => x.id === b.id);
   if (!r) return;
   const liste = listeControle(norm(recherche), filtre), i = liste.findIndex(x => x.r.id === r.id);
-  const suivant = !avecMail && liste[i + 1] && liste[i + 1].r.Etablissement === r.Etablissement ? liste[i + 1].r.id : avecMail ? r.id : null;
+  const suivant = !avecMail && liste[i + 1] && cleEtabC(liste[i + 1].r) === cleEtabC(r) ? liste[i + 1].r.id : avecMail ? r.id : null;
   const a = affDe(r.id), champs = { Date_controle: aujourdhui(), Commentaire: b.Commentaire || null };
   for (const c of CRITERES) champs[c.col] = b[c.col] || null;
   if (avecMail) champs.Mail_envoye_le = aujourdhui();

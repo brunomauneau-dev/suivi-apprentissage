@@ -4,8 +4,6 @@
 
 const JOUR = 86400;
 const ACADEMIE = "Bordeaux";
-// Campagne Parcoursup en cours : de septembre N à août N+1 on prépare la rentrée N+1
-function rentreeCible() { const d = new Date(); return d.getMonth() >= 8 ? d.getFullYear() + 1 : d.getFullYear(); }
 
 // Problèmes de la formation dans l'export Carif-Oref qui empêchent la publication sur Parcoursup
 // Une session « de rentrée » doit démarrer en début d'année scolaire : entre ces deux dates de l'année cible (mois 1 à 12)
@@ -67,6 +65,8 @@ function lignes(table) {
   const cols = Object.keys(table);
   return table.id.map((_, i) => { const r = {}; for (const c of cols) r[c] = table[c][i]; return r; });
 }
+// SIRET sur 14 chiffres, ou "" s'il est vide (un SIRET vide ne doit jamais relier deux organismes)
+const siret14 = v => { const s = chiffres(v); return /[1-9]/.test(s) ? s.padStart(14, "0") : ""; };
 function uaiValide(v) {
   const u = code(v);
   return /^\d{7}[A-Z]$/.test(u) && "ABCDEFGHJKLMNPRSTUVWXYZ"[Number(u.slice(0, 7)) % 23] === u[7];
@@ -88,24 +88,37 @@ function indexer() {
   INDEX = { siret: new Map(), uai: new Map() };
   const ajoute = (m, k, c) => { if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k).push(c); };
   for (const c of CATALOGUE) {
-    c._sf = chiffres(c.Siret_formateur).padStart(14, "0"); c._sg = chiffres(c.Siret_gestionnaire).padStart(14, "0");
+    c._sf = siret14(c.Siret_formateur); c._sg = siret14(c.Siret_gestionnaire);
     c._uai = code(c.UAI_validee); c._rncp = chiffres(c.Code_RNCP); c._cfd = code(c.Code_scolarite).padStart(8, "0");
-    ajoute(INDEX.siret, c._sf, c); if (c._sg !== c._sf) ajoute(INDEX.siret, c._sg, c); ajoute(INDEX.uai, c._uai, c);
+    ajoute(INDEX.siret, c._sf, c); if (c._sg && c._sg !== c._sf) ajoute(INDEX.siret, c._sg, c); ajoute(INDEX.uai, c._uai, c);
     c._torg = jetons(c.Formateur_RS, c.Gestionnaire_RS); c._corg = colle(c.Formateur_RS) + "|" + colle(c.Gestionnaire_RS); c._tform = jetons(c.Libelle_formation, c.Diplome || "");
     c._tlieu = jetons(c.Formateur_RS, c.Ville, c.Adresse_de_formation);
   }
 }
 
+// Génération des données : augmente à chaque chargement et à chaque affichage ; les calculs gardés en mémoire
+// (fiche de chaque ligne, rattachements, formations déjà ouvertes) ne valent que pour une génération
+let GEN = 0;
+let FICHES_PAR_CODE = { gen: -1, map: new Map() };
+// Fiche d'une ligne : la plus récente reçue avec son code
 function ficheDe(r) {
-  const fs = FICHES.filter(f => f.Code && code(f.Code) === code(r.Code));
-  return fs.sort((a, b) => (b.Recu_le || 0) - (a.Recu_le || 0))[0] || null;
+  if (FICHES_PAR_CODE.gen !== GEN) {
+    const m = new Map();
+    for (const f of FICHES) {
+      if (!f.Code) continue;
+      const k = code(f.Code), p = m.get(k);
+      if (!p || (f.Recu_le || 0) > (p.Recu_le || 0)) m.set(k, f);
+    }
+    FICHES_PAR_CODE = { gen: GEN, map: m };
+  }
+  return r && r.Code ? FICHES_PAR_CODE.map.get(code(r.Code)) || null : null;
 }
 
 // Retrouve la formation de la fiche dans l'export Carif-Oref : même organisme (SIRET ou UAI) + même RNCP ou code diplôme
 function trouverCatalogue(f) {
   if (!f || !CATALOGUE.length) return null;
   if (!INDEX) indexer();
-  const siret = chiffres(f.Siret).padStart(14, "0");
+  const siret = siret14(f.Siret);
   const uais = [f.UAI_formateur, f.UAI_lieu, f.UAI_gestionnaire].map(code).filter(Boolean);
   const cands = new Set([...(INDEX.siret.get(siret) || []), ...uais.flatMap(u => INDEX.uai.get(u) || [])]);
   const rncp = chiffres(f.Code_RNCP), cfd = f.Code_diplome ? code(f.Code_diplome).padStart(8, "0") : "";
@@ -121,24 +134,9 @@ function trouverCatalogue(f) {
 
 // Formations historiques (déjà sur Parcoursup, sans fiche ni codes) : rapprochées une fois pour toutes d'une formation
 // de l'export (colonne Suivi.Cle_carif = clé de l'export, ou « ABSENTE »), automatiquement quand c'est sûr, sinon à la main.
-const MOTS_VIDES = new Set("de du des la le les et en a l d au aux pour par sur dans bts formation formations professionnelle professionnel services production agricole titre apprentissage alternance contrat bac specialite option campus diplome niveau ecole ecoles management commerce cfa site".split(" "));
-// Abréviations courantes des intitulés, remplacées par leurs mots : « BTS GTLA » retrouve « Gestion des transports et logistique associée »
-const ABREVIATIONS = { mco: "management commercial operationnel", ndrc: "negociation digitalisation relation client", gpme: "gestion pme",
-  pme: "petite moyenne entreprise", sam: "support action manageriale", gtla: "gestion transports logistique associee", cg: "comptabilite gestion",
-  sio: "services informatiques organisations", ci: "commerce international", ciel: "cybersecurite informatique reseaux electronique",
-  mhr: "management hotellerie restauration", esf: "economie sociale familiale", sp3s: "services prestations secteurs sanitaire social",
-  muc: "management unites commerciales", tp: "titre professionnel", crsa: "conception realisation systemes automatiques",
-  cira: "controle industriel regulation automatique", mspc: "maintenance systemes production connectes", pim: "professions immobilieres" };
-const developper = m => ABREVIATIONS[m] ? ABREVIATIONS[m].split(" ").flatMap(developper) : [m];
-function jetons(...txt) {
-  return new Set(txt.join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).flatMap(developper)
-    .filter(t => t.length > 2 && !MOTS_VIDES.has(t)));
-}
-// nom « collé » : « NO SCHOOL » et « NOSCHOOL » donnent tous deux « noschool »
-const colle = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+// Mots, abréviations, noms collés, « déjà ouverte » : règles communes avec le module Thunderbird, dans regles.js.
 // le nom de l'établissement correspond-il à l'organisme, une fois les espaces et la ponctuation retirés ?
 const memeNomColle = (nom, c) => { const n = colle(nom); return n.length >= 4 && (c._corg || "").includes(n); };
-const part = (a, b) => { if (!a.size) return 0; let n = 0; for (const t of a) if (b.has(t)) n++; return n / a.size; };
 const estHistorique = r => !!(r.Origine && !r.Mail_recu && !ficheDe(r));
 
 // Nouvelle demande d'une formation déjà ouverte pour le même établissement (onglet « Formations déjà ouvertes ») :
@@ -146,24 +144,16 @@ const estHistorique = r => !!(r.Origine && !r.Mail_recu && !ficheDe(r));
 // Signalée tant que la fiche n'est pas reçue, sauf si le SAIO a indiqué « ce n'est pas la même » (Suivi.Deja_ouverte = « NON »).
 // « Vérifiée » (Suivi.Deja_ouverte = « OUI ») : c'est bien la formation déjà ouverte, suivie dans l'autre onglet ; la demande
 // sort des « à faire » (état « doublon », sans étape à suivre).
-const titreSansSite = t => String(t || "").replace(/\(([^)]*)\)\s*(- en apprentissage)?\s*$/i, "");
 let HIST = { cle: null, liste: [] };
 function formationsOuvertes() {
-  const cle = [ROWS, ROWS.length, FICHES, FICHES.length];
-  if (!HIST.cle || HIST.cle.some((v, i) => v !== cle[i]))
-    HIST = { cle, liste: ROWS.filter(estHistorique).map(h => ({ h, etab: colle(h.Etablissement), t: jetons(titreSansSite(h.Formation)) })) };
+  if (HIST.cle !== GEN)
+    HIST = { cle: GEN, liste: ROWS.filter(estHistorique).map(h => ({ h, etab: colle(h.Etablissement), t: jetons(titreSansSite(h.Formation)) })) };
   return HIST.liste;
 }
 function dejaOuvertes(etab, formation) {
   const e = colle(etab), q = jetons(titreSansSite(formation));
   if (e.length < 4 || !q.size) return [];
   return formationsOuvertes().filter(x => x.etab.length >= 4 && (x.etab.includes(e) || e.includes(x.etab)) && part(q, x.t) === 1 && part(x.t, q) >= 0.5).map(x => x.h);
-}
-// Année scolaire de la campagne où la formation a été ouverte : d'après sa date de publication, sinon la campagne précédente
-// (pour la rentrée 2027, les formations déjà ouvertes l'ont été en 2025-2026)
-function anneeOuverture(h) {
-  if (h && h.Publiee_le) { const d = new Date(h.Publiee_le * 1000), a = d.getUTCFullYear() - (d.getUTCMonth() >= 8 ? 0 : 1); return `${a}-${a + 1}`; }
-  return `${rentreeCible() - 2}-${rentreeCible() - 1}`;
 }
 // Rattachements à l'export : quelles lignes du suivi pointent vers chaque formation de l'export.
 // Formation déjà ouverte : rattachement choisi (Cle_carif) ; nouvelle demande : choisi, sinon retrouvé depuis sa fiche.
@@ -175,11 +165,10 @@ function cleExportDe(r) {
   return c ? c.Cle_ME : "";
 }
 function rattachements() {
-  const cle = [ROWS, FICHES, CATALOGUE, ROWS.length, FICHES.length, CATALOGUE.length, ROWS.map(r => r.Cle_carif || "").join("|")];
-  if (!LIENS.cle || LIENS.cle.some((v, i) => v !== cle[i])) {
+  if (LIENS.cle !== GEN) {
     const map = new Map();
     for (const r of ROWS) { const k = cleExportDe(r); if (k) { if (!map.has(k)) map.set(k, []); map.get(k).push(r); } }
-    LIENS = { cle, map };
+    LIENS = { cle: GEN, map };
   }
   return LIENS.map;
 }
@@ -271,7 +260,7 @@ function memeSite(r, c) {
 const TYPES_DIPLOME = [["Ingénieur", /ing[eé]nieur/i], ["BUT", /\bBUT\b|\bDUT\b|bachelor universitaire/i], ["Licence pro", /licence pro|\bLP\b/i],
   ["Master", /\bmaster\b|\bMBA\b|mast[eè]re/i], ["Licence", /\blicence\b/i], ["BTS", /\bBTS\b|brevet de technicien sup/i], ["Titre pro", /titre pro|\bTP\b|titre professionnel/i],
   ["Bachelor", /bachelor/i], ["Bac pro", /bac pro|baccalaur[eé]at professionnel/i], ["CAP", /\bCAP\b|certificat d.aptitude/i],
-  ["BP", /\bBP\b|brevet professionnel/i], ["Mention compl.", /mention compl/i], ["CQP", /\bCQP\b/i], ["Diplôme d'État", /dipl[oô]me d.[eé]tat|\bDE[AIJ]?\b/]];
+  ["BP", /\bBP\b|brevet professionnel/i], ["Mention compl.", /mention compl/i], ["CQP", /\bCQP\b/i], ["Diplôme d'État", /dipl[oô]me d.[eé]tat/i], ["Diplôme d'État", /^\s*DE\s+[A-ZÀ-Ü]|(?:^|[\s(-])DE(?:AES|ASS|EJE|ES|JEPS|SJEPS|AVS|AMP|ME|IDE|AP|AS)\b/]];
 const typeDiplome = (...txt) => { const t = txt.filter(Boolean).join(" "); const x = TYPES_DIPLOME.find(([, re]) => re.test(t)); return x ? x[0] : null; };
 const typeSuivi = r => typeDiplome(r.Formation);
 const typeExport = c => typeDiplome(c.Diplome, c.Libelle_formation);
@@ -337,10 +326,16 @@ async function rapprocherAuto() {
   if (RAPPRO_FAIT || !CATALOGUE.length) return false;
   RAPPRO_FAIT = true;
   const ids = [], cles = [];
+  // une formation de l'export déjà rattachée à une autre ligne, ou sûre pour deux lignes, est laissée au choix du SAIO
+  const proposees = new Map();
   for (const r of ROWS) {
     if ((r.Cle_carif && r.Cle_carif !== "ABSENTE") || !estHistorique(r)) continue;
     const { liste, sur } = candidatsHistorique(r);
-    if (sur) { ids.push(r.id); cles.push(liste[0].c.Cle_ME); }
+    if (sur) { const k = liste[0].c.Cle_ME; proposees.set(k, [...(proposees.get(k) || []), r.id]); }
+  }
+  for (const [k, lignes_] of proposees) {
+    if (lignes_.length > 1 || autresRattaches(k, lignes_[0]).length) continue;
+    ids.push(lignes_[0]); cles.push(k);
   }
   if (!ids.length) return false;
   if (DEMO) { ids.forEach((id, i) => { ROWS.find(x => x.id === id).Cle_carif = cles[i]; }); return true; }
@@ -409,12 +404,7 @@ function analyser(r, maintenant) {
   const ATT = "En attente de l'établissement";
   const jours = d => d ? Math.max(0, Math.floor((maintenant - d) / JOUR)) : null;
   const ficheJ = ficheDate ? jours(ficheDate > 1e11 ? Math.floor(ficheDate / 1000) : ficheDate) : null;
-  if (e[3].s === "ko" || e[4].s === "ko") {
-    const parts = [e[3].s === "ko" ? "UAI à corriger" + (!r.UAI && auto.uaiAttendu ? " (attendu : " + auto.uaiAttendu + ")" : "") : "",
-      e[4].s === "ko" ? "RNCP à corriger" + (!r.RNCP && auto.rncpAttendu ? " (attendu : " + auto.rncpAttendu + ")" : "") : ""].filter(Boolean);
-    const court = [e[3].s === "ko" ? "UAI" : "", e[4].s === "ko" ? "RNCP" : ""].filter(Boolean).join(" et ") + " à corriger";
-    return { ...base, cat_: "attente", depuis: ficheJ, motif: court, next: { cls: "wait", titre: ATT, txt: parts.join(" · ") } };
-  }
+  // décision du SAIO (non publiable, déjà ouverte vérifiée) : prime sur les corrections demandées à l'établissement
   // formations déjà ouvertes rattachées à la même formation de l'export que cette demande
   const memeExport = cat && r.Publiee !== "Publiée" ? autresRattaches(cat.Cle_ME, r.id).filter(estHistorique) : [];
   if (estRefusee(r)) return { ...base, refus: true, cat_: "refus", next: { cls: "wait", titre: "Non publiable",
@@ -423,6 +413,12 @@ function analyser(r, maintenant) {
     const parTitre = doublonDe(r), doublon = parTitre.length ? parTitre : memeExport, h = doublon[0];
     return { ...base, doublon, verifie: true, cat_: "doublon", next: { cls: "wait", titre: "Déjà ouverte, vérifiée",
       txt: "Suivie dans « Formations déjà ouvertes »" + (h && h.g_ta_cod ? " (n° " + h.g_ta_cod + ")" : "") } };
+  }
+  if (e[3].s === "ko" || e[4].s === "ko") {
+    const parts = [e[3].s === "ko" ? "UAI à corriger" + (!r.UAI && auto.uaiAttendu ? " (attendu : " + auto.uaiAttendu + ")" : "") : "",
+      e[4].s === "ko" ? "RNCP à corriger" + (!r.RNCP && auto.rncpAttendu ? " (attendu : " + auto.rncpAttendu + ")" : "") : ""].filter(Boolean);
+    const court = [e[3].s === "ko" ? "UAI" : "", e[4].s === "ko" ? "RNCP" : ""].filter(Boolean).join(" et ") + " à corriger";
+    return { ...base, cat_: "attente", depuis: ficheJ, motif: court, next: { cls: "wait", titre: ATT, txt: parts.join(" · ") } };
   }
   // une demande dont la formation de l'export est déjà rattachée à une formation déjà ouverte : preuve plus sûre qu'un intitulé
   if (memeExport.length && r.Deja_ouverte !== "NON") return { ...base, doublon: memeExport, doublonExport: true, cat_: "saio",
@@ -469,9 +465,12 @@ function construire(rows, maintenant = aujourdhui()) {
 
 // ------------------------------------------------------------------ écriture dans Grist
 
+let DERNIERE_ECRITURE = 0;
 async function actions(acts) {
   if (DEMO) return;
-  await grist.docApi.applyUserActions(acts);
+  const rep = await grist.docApi.applyUserActions(acts);
+  DERNIERE_ECRITURE = Date.now();
+  return rep;
 }
 async function maj(id, champs) {
   if (DEMO) { Object.assign(ROWS.find(x => x.id === id), champs); rendre(); return; }
@@ -512,6 +511,7 @@ const nbFormations = (n, tot) => `${n} formation${n > 1 ? "s" : ""}${n < tot ? `
 function rendre() {
   const zone = document.getElementById("liste");
   if (!zone) return;
+  GEN++;
   const maintenant = aujourdhui();
   const tousGroupes = construire(ROWS, maintenant);
   const toutes = tousGroupes.flatMap(g => g.formations);
@@ -723,6 +723,7 @@ function ligneFormation(f) {
     const st = f.e[i].s;
     let cls = "todo", txt = "—";
     if (st === "done") { cls = "ok"; txt = "✓" + (f.e[i].t ? " " + f.e[i].t : ""); }
+    else if (st === "ko" && prochaine === -1 && (f.verifie || f.refus)) { /* décision prise : plus rien à corriger */ }
     else if (st === "ko") { cls = "ko"; txt = et.type === "verif" ? "à corriger" : et.type === "auto" ? "✗ à corriger" : "!"; }
     else if (i === prochaine) { cls = "cur"; txt = A_FAIRE[i]; }
     return `<td class="e"><button class="cellule ${cls}" data-id="${r.id}" data-etape="${i}" title="${esc(et.nom)} — cliquer pour ouvrir">${esc(txt)}</button></td>`;
@@ -987,7 +988,7 @@ function indicesEtab(r) {
     if (x.id === r.id || norm(x.Etablissement) !== k) continue;
     const fi = ficheDe(x);
     if (fi) {
-      const s_ = chiffres(fi.Siret); if (s_) sirets.add(s_.padStart(14, "0"));
+      const s_ = siret14(fi.Siret); if (s_) sirets.add(s_);
       [fi.UAI_lieu, fi.UAI_formateur, fi.UAI_gestionnaire].map(code).filter(Boolean).forEach(u => uais.add(u));
       if (chiffres(fi.Code_RNCP)) rncps.add(chiffres(fi.Code_RNCP));
     }
@@ -996,7 +997,7 @@ function indicesEtab(r) {
   }
   return { sirets, uais, rncps };
 }
-const parIndicesEtab = (c, ie) => ie.sirets.has(c._sf) || ie.sirets.has(c._sg) || ie.uais.has(c._uai);
+const parIndicesEtab = (c, ie) => (c._sf && ie.sirets.has(c._sf)) || (c._sg && ie.sirets.has(c._sg)) || (c._uai && ie.uais.has(c._uai));
 
 // Indices d'une proposition, affichés en pastilles : ce qui concorde (✓), ce qui diffère (✗), ce qui ressemble (≈)
 function indices(r, c, ie) {
@@ -1020,7 +1021,7 @@ function propositions(r) {
   const fi = ficheDe(r);
   liste = candidatsHistorique(r).liste;
   if (fi) {
-    const siret = chiffres(fi.Siret).padStart(14, "0"), uais = [fi.UAI_formateur, fi.UAI_lieu, fi.UAI_gestionnaire].map(code).filter(Boolean);
+    const siret = siret14(fi.Siret), uais = [fi.UAI_formateur, fi.UAI_lieu, fi.UAI_gestionnaire].map(code).filter(Boolean);
     const meme = [...new Set([...(INDEX.siret.get(siret) || []), ...uais.flatMap(u => INDEX.uai.get(u) || [])])];
     const form = jetons(r.Formation, fi.Libelle_formation || "");
     const rncp = chiffres(fi.Code_RNCP), cfd = fi.Code_diplome ? code(fi.Code_diplome).padStart(8, "0") : "";
@@ -1531,7 +1532,7 @@ function voirFiche(id) {
     ...("Fonction_signataire" in fi ? [["Signée par le chef d'établissement", /chef/i.test(String(fi.Fonction_signataire || ""))]] : []),
   ];
   const comp = c ? [
-    ["SIRET", fi.Siret, c.Siret_formateur + (c._sg !== c._sf ? " / gest. " + c.Siret_gestionnaire : ""), [c._sf, c._sg].includes(chiffres(fi.Siret).padStart(14, "0"))],
+    ["SIRET", fi.Siret, c.Siret_formateur + (c._sg !== c._sf ? " / gest. " + c.Siret_gestionnaire : ""), !!siret14(fi.Siret) && [c._sf, c._sg].includes(siret14(fi.Siret))],
     // l'UAI formateur (InserJeunes) n'est plus demandé : on compare tous les UAI saisis à l'UAI validé de l'export
     ["UAI", [fi.UAI_lieu, fi.UAI_gestionnaire, fi.UAI_formateur].map(code).filter(Boolean).filter((u, i, t) => t.indexOf(u) === i).join(" / "), c.UAI_validee,
       [fi.UAI_lieu, fi.UAI_gestionnaire, fi.UAI_formateur].map(code).includes(c._uai)],
@@ -1780,21 +1781,32 @@ async function importerExport(fichier, silencieux) {
     const brut = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: null, raw: true });
     const rows = preparerExport(brut);
     if (!rows.length) { if (silencieux) return false; info("Aucune formation de l'académie de " + ACADEMIE + " dans ce fichier : est-ce bien l'export Apprentissage ?"); return false; }
-    RAPPRO_FAIT = false;
     LIGNES_EXPORT = lignesParCle(brut);
-    if (DEMO) { CATALOGUE = rows; INDEX = null; await rapprocherAuto(); rendre(); return true; }
+    if (DEMO) { RAPPRO_FAIT = false; CATALOGUE = rows; INDEX = null; await rapprocherAuto(); rendre(); return true; }
     info(`Import de ${rows.length} formations…`);
-    const ids = CATALOGUE.map(c => c.id);
-    if (ids.length) await actions([["BulkRemoveRecord", "Catalogue", ids]]);
-    // envoi par paquets : un seul envoi de 3 000 lignes peut dépasser la taille admise par le serveur
-    for (let i = 0; i < rows.length; i += 500) {
-      const part = rows.slice(i, i + 500), cols = {};
-      for (const k of Object.keys(part[0])) cols[k] = part.map(x => x[k]);
-      info(`Import de ${rows.length} formations… ${Math.min(i + 500, rows.length)}`);
-      await actions([["BulkAddRecord", "Catalogue", part.map(() => null), cols]]);
-    }
-    try { await enregistrerLignes(LIGNES_EXPORT, info); }
-    catch (e) { console.warn("lignes de l'export non enregistrées", e); }   // le catalogue reste utilisable
+    // pendant l'import, aucun rechargement : le rapprochement automatique ne doit jamais voir un export à moitié importé
+    IMPORT_EN_COURS = true;
+    try {
+      const anciens = CATALOGUE.map(c => c.id), nouveaux = [];
+      // le nouvel export est ajouté d'abord, par paquets (un seul envoi de 3 000 lignes peut dépasser la taille admise) ;
+      // l'ancien n'est retiré qu'une fois tout ajouté : en cas d'échec, on retire ce qui a été ajouté et l'ancien reste
+      try {
+        for (let i = 0; i < rows.length; i += 500) {
+          const paquet = rows.slice(i, i + 500), cols = {};
+          for (const k of Object.keys(paquet[0])) cols[k] = paquet.map(x => x[k]);
+          info(`Import de ${rows.length} formations… ${Math.min(i + 500, rows.length)}`);
+          const rep = await actions([["BulkAddRecord", "Catalogue", paquet.map(() => null), cols]]);
+          nouveaux.push(...((rep && rep.retValues && rep.retValues[0]) || []));
+        }
+      } catch (e) {
+        if (nouveaux.length) await actions([["BulkRemoveRecord", "Catalogue", nouveaux]]).catch(() => null);
+        throw new Error("import interrompu, l'export précédent est conservé (" + (e && e.message || e) + ")");
+      }
+      if (anciens.length) await actions([["BulkRemoveRecord", "Catalogue", anciens]]);
+      RAPPRO_FAIT = false;
+      try { await enregistrerLignes(LIGNES_EXPORT, info); }
+      catch (e) { console.warn("lignes de l'export non enregistrées", e); }   // le catalogue reste utilisable
+    } finally { IMPORT_EN_COURS = false; }
     await charger();
     return true;
   } catch (e) {
@@ -1806,7 +1818,16 @@ async function importerExport(fichier, silencieux) {
 
 // ------------------------------------------------------------------ chargement
 
+// Un seul chargement à la fois (une demande pendant un chargement le relance une fois à la fin), aucun pendant un import
+let CHARGEMENT = null, RELANCE = false, IMPORT_EN_COURS = false;
 async function charger() {
+  if (IMPORT_EN_COURS) return;
+  if (CHARGEMENT) { RELANCE = true; return CHARGEMENT; }
+  CHARGEMENT = chargerUneFois();
+  try { await CHARGEMENT; } finally { CHARGEMENT = null; }
+  if (RELANCE) { RELANCE = false; return charger(); }
+}
+async function chargerUneFois() {
   try {
     const [s, f, c, p, af, nt0, fe] = await Promise.all(["Suivi", "Fiches", "Catalogue", "Parametres", "Affichage", "Notes", TABLE_FERMETURES].map(t => grist.docApi.fetchTable(t).catch(() => null)));
     const nt = await preparerNotes(nt0).catch(() => null);
@@ -1841,16 +1862,16 @@ async function charger() {
       await grist.docApi.applyUserActions([["AddColumn", "Affichage", "Mail_envoye_le", { type: "Date", label: "Mail envoyé le", isFormula: false }]]);
       af.Mail_envoye_le = af.id.map(() => null);
     }
-    ROWS = lignes(s); FICHES = lignes(f); CATALOGUE = lignes(c); PARAM = lignes(p)[0] || {}; AFFICHAGE = lignes(af); NOTES = lignes(nt); FERMETURES = lignes(fe); INDEX = null; DEMO = false;
+    ROWS = lignes(s); FICHES = lignes(f); CATALOGUE = lignes(c); PARAM = lignes(p)[0] || {}; AFFICHAGE = lignes(af); NOTES = lignes(nt); FERMETURES = lignes(fe); INDEX = null; DEMO = false; GEN++;
   } catch (e) {
     const ban = document.getElementById("bandeaux");
     if (ban) ban.innerHTML = `<div class="banner" style="background:var(--red-bg);color:var(--red)">Impossible de lire le document (${esc(e && e.message || e)}).
       Vérifiez que le widget a l'« Accès complet au document » (panneau de droite, onglet « Personnalisée »).</div>`;
     return;
   }
-  try { if (await rapprocherAuto()) return charger(); } catch (e) { /* rapprochement automatique non bloquant */ }
-  if (!LIENS_FAITS) { LIENS_FAITS = true; if (await completerLiensSites()) return charger(); }
-  if (!REPRISE_FAITE) { REPRISE_FAITE = true; try { if (await reprendreCommentaires()) return charger(); } catch (e) { /* reprise non bloquante */ } }
+  try { if (await rapprocherAuto()) { RELANCE = true; return; } } catch (e) { /* rapprochement automatique non bloquant */ }
+  if (!LIENS_FAITS) { LIENS_FAITS = true; if (await completerLiensSites()) { RELANCE = true; return; } }
+  if (!REPRISE_FAITE) { REPRISE_FAITE = true; try { if (await reprendreCommentaires()) { RELANCE = true; return; } } catch (e) { /* reprise non bloquante */ } }
   rendre();
 }
 
@@ -1936,9 +1957,12 @@ if (typeof window !== "undefined") {
     if (window.grist && window.self !== window.top) {
       grist.ready({ requiredAccess: "full" });
       let t = null;
-      grist.onRecords(() => { clearTimeout(t); t = setTimeout(charger, 200); });
+      // changement signalé par Grist : ignoré juste après une écriture du widget (qui recharge déjà de lui-même)
+      grist.onRecords(() => { if (Date.now() - DERNIERE_ECRITURE < 2000) return; clearTimeout(t); t = setTimeout(charger, 200); });
       charger();
-      setInterval(charger, 60000);
+      // relecture régulière (modifications faites par les collègues), sauf pendant une saisie : le champ serait redessiné
+      const occupe = () => { const a = document.activeElement; return !!a && a.id !== "q" && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName); };
+      setInterval(() => { if (!occupe()) charger(); }, 60000);
     } else {
       demo();
     }

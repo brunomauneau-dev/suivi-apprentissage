@@ -80,6 +80,7 @@ function tableDemandes() {
       const cases = ETAPES.map((et, i) => {
         const s = f.e[i].s;
         if (s === "done") return cel(f.e[i].t || "OK", "ok", { halign: "center" });
+        if (s === "ko" && (f.verifie || f.refus)) return cel("—", null, { halign: "center", textColor: [170, 170, 170] });
         if (s === "ko") return cel(et.type === "date" ? "!" : "à corriger", "ko", { halign: "center" });
         if (i === prochaine) return cel(A_FAIRE[i], "warn", { halign: "center" });
         return cel("—", null, { halign: "center", textColor: [170, 170, 170] });
@@ -143,12 +144,12 @@ function tableControle() {
   let courant = null;
   const groupes = new Map(construire(ROWS).map(g => [g.cle, g]));
   for (const { r, e } of liste) {
-    const nom = r.Etablissement || "Sans établissement";
-    if (nom !== courant) {
-      courant = nom;
-      const nb = liste.filter(x => (x.r.Etablissement || "Sans établissement") === nom).length;
+    const nom = r.Etablissement || "Sans établissement", cle = cleEtabC(r);
+    if (cle !== courant) {
+      courant = cle;
+      const nb = liste.filter(x => cleEtabC(x.r) === cle).length;
       corps.push({ etab: true, cells: [`${nom} — ${nb} formation${pl(nb)}`] });
-      const g = groupes.get(norm(nom)), vig = g ? ligneVigilance(fermeturesDuGroupe(g)) : null;
+      const g = groupes.get(cle), vig = g ? ligneVigilance(fermeturesDuGroupe(g)) : null;
       if (vig) corps.push(vig);
     }
     const a = e.a, fait = e.s !== "afaire";
