@@ -397,10 +397,10 @@ function analyser(r, maintenant) {
     const num = `Ouverte en ${cible - 1} sur Parcoursup${pub ? " (publiée le " + pub + ")" : ""}${r.g_ta_cod ? " · n° " + r.g_ta_cod : ""}`;
     if (!CATALOGUE.length) return { ...h, cat_: "attente", next: { cls: "warn", titre: "Revérification " + cible, txt: "Importer l'export Carif-Oref pour vérifier" } };
     if (r.Cle_carif === "ABSENTE") return { ...h, cat_: "nonpub", next: { cls: "wait", titre: "Non publiable pour " + cible,
-      txt: "Absente de l'export Carif-Oref" } };
+      txt: "Absente de l'export Carif-Oref : à déclarer dans Rafael (Cap Métiers)" } };
     if (!lie) return { ...h, rappro: true, cat_: "saio", next: { cls: "warn", titre: "À faire au SAIO", txt: "Retrouver la formation dans l'export Carif-Oref" } };
-    if (pb.length) return { ...h, cat_: "nonpub", next: { cls: "wait", titre: "Non publiable pour " + cible, txt: pb.join(" · ").replace(/ → dates à mettre à jour/g, "") } };
-    return { ...h, cat_: "parcoursup", next: { cls: "ok", titre: "Publiable", txt: `${num} · publiable pour la rentrée ${cible}` } };
+    if (pb.length) return { ...h, cat_: "nonpub", next: { cls: "wait", titre: "Non publiable pour " + cible, txt: "À mettre à jour dans Rafael (Cap Métiers) : " + pb.join(" · ").replace(/ → dates à mettre à jour/g, "") } };
+    return { ...h, cat_: "parcoursup", next: { cls: "ok", titre: "Publiable", txt: `${num} · publiable pour la rentrée ${cible} : publication automatique` } };
   }
   if (r.Publiee === "Publiée") return { ...base, cat_: "publie", next: { cls: "ok", titre: "Terminé", txt: "Publiée au catalogue national" } };
   const ATT = "En attente de l'établissement";
@@ -443,7 +443,7 @@ function analyser(r, maintenant) {
   if (e[5].s === "ko") return { ...base, cat_: "attente", depuis: ficheJ, motif: "Carif-Oref à mettre à jour", next: { cls: "wait", titre: ATT,
     txt: "Carif-Oref : " + (cat ? problemesCarif(cat).join(" · ").replace(/ → dates à mettre à jour/g, "") : "formation absente de l'export, à déclarer") } };
   if (e[5].s === "todo") return { ...base, cat_: "saio", next: { cls: "warn", titre: "À faire au SAIO", txt: "Importer l'export Carif-Oref pour vérifier" } };
-  return { ...base, cat_: "saio", next: { cls: "warn", titre: "À faire au SAIO", txt: "Publier au catalogue national" } };
+  return { ...base, publiable: true, cat_: "saio", next: { cls: "warn", titre: "À faire au SAIO", txt: "Publier au catalogue national" } };
 }
 
 // Ordre des formations dans un établissement : alphabétique et stable. Une formation ne change pas de place quand son état
@@ -492,9 +492,11 @@ function tuile(f, cls, nb, lib) {
 }
 let onglet = "demandes";
 try { const o = localStorage.getItem("suivi-onglet"); onglet = ["ouvertes", "controle"].includes(o) ? o : "demandes"; } catch (e) { /* stockage indisponible */ }
-const PASTILLE = { saio: ["warn", "À faire SAIO"], attente: ["wait", "En attente"], publie: ["ok", "Publiée"], parcoursup: ["ok", "Publiable"], nonpub: ["wait", "Non publiable"] };
+// Code couleur commun : vert à contour = publiable (reste à publier, ou publication automatique), vert plein = publiée
+const PASTILLE = { saio: ["warn", "À faire SAIO"], attente: ["wait", "En attente"], publie: ["ok", "Publiée"], parcoursup: ["okc", "Publiable · automatique"], nonpub: ["wait", "Non publiable"] };
+const AIDE_AUTO = `Sera publiée automatiquement sur Parcoursup si les informations sont à jour dans Rafael (Cap Métiers) pour la rentrée ${rentreeCible()}.`;
 const CHIPS = {
-  demandes: [["tous", "Tous"], ["saio", "À faire au SAIO"], ["attente", "En attente de l'établissement"], ["publie", "Publiées"], ["refus", "Non publiables"]],
+  demandes: [["tous", "Tous"], ["saio", "À faire au SAIO"], ["attente", "En attente de l'établissement"], ["publiable", "Publiables (à publier)"], ["publie", "Publiées"], ["refus", "Non publiables"]],
   ouvertes: [["tous", "Tous"], ["parcoursup", "Publiables"], ["nonpub", "Non publiables"], ["saio", "À retrouver dans l'export"], ["revoir", "Rapprochements à revoir"]],
   controle: [["afaire", "À contrôler"], ["ko", "Non conformes"], ["surv", "À surveiller"], ["ok", "Conformes"], ["tous", "Tous"]],
 };
@@ -529,8 +531,9 @@ function rendre() {
   const attentes = enAttente(groupes);
   if (kpis) {
     kpis.innerHTML = onglet === "controle" ? kpisControle() : onglet === "ouvertes"
-      ? tuile("parcoursup", "ok", n("parcoursup"), "publiables " + rentreeCible()) + tuile("nonpub", "", n("nonpub"), "non publiables en l'état") + tuile("saio", "warn", n("saio"), "à retrouver dans l'export")
-      : tuile("saio", "warn", n("saio"), "à faire au SAIO") + tuile("attente", "", n("attente"), "en attente des établissements") + tuile("publie", "ok", n("publie"), "publiées");
+      ? tuile("parcoursup", "okc", n("parcoursup"), "publiables " + rentreeCible() + " · automatique") + tuile("nonpub", "", n("nonpub"), "non publiables en l'état") + tuile("saio", "warn", n("saio"), "à retrouver dans l'export")
+      : tuile("saio", "warn", n("saio"), "à faire au SAIO") + tuile("attente", "", n("attente"), "en attente des établissements")
+        + tuile("publiable", "okc", toutes.filter(f => !f.historique && f.publiable).length, "publiables à publier") + tuile("publie", "ok", n("publie"), "publiées");
     kpis.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => { filtre = filtre === b.dataset.f ? "tous" : b.dataset.f; rendre(); }));
   }
   const nouv = document.getElementById("nouveau");
@@ -572,7 +575,7 @@ function rendre() {
   }
   const q = norm(recherche);
   const tagF = g => tagFermetures(tousGroupes.find(t => t.cle === g.cle) || g);
-  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre || (filtre === "revoir" && f.historique && raisonsRevoir(f.r, f.cat).length > 0)) && (!q || correspondRecherche(g.nom, f.r, q));
+  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre || (filtre === "publiable" && f.publiable) || (filtre === "revoir" && f.historique && raisonsRevoir(f.r, f.cat).length > 0)) && (!q || correspondRecherche(g.nom, f.r, q));
   let html;
   if (onglet === "controle") {
     html = htmlControle(q, filtre);
@@ -603,10 +606,10 @@ function rendre() {
       if (!fs.length) return "";
       // pastilles et nombre : seulement les formations affichées (filtre et recherche), « sur N » quand une partie est masquée
       const tot = toutesG.length, c = k => fs.filter(f => f.cat_ === k).length;
-      const sai = c("saio"), att = c("attente"), fin = c("publie"), dbl = c("doublon"), ref = c("refus");
+      const sai = c("saio"), att = c("attente"), fin = c("publie"), dbl = c("doublon"), ref = c("refus"), pub = fs.filter(f => f.publiable).length;
       const pl = k => k > 1 ? "s" : "";
       const tags = [sai ? `<span class="tag warn">${sai} à faire SAIO</span>` : "",
-        att ? `<span class="tag wait">${att} en attente</span>` : "", fin ? `<span class="tag ok">${fin} publiée${pl(fin)}</span>` : "",
+        att ? `<span class="tag wait">${att} en attente</span>` : "", pub ? `<span class="tag okc">${pub} publiable${pl(pub)}</span>` : "", fin ? `<span class="tag ok">${fin} publiée${pl(fin)}</span>` : "",
         dbl ? `<span class="tag wait">${dbl} déjà ouverte${pl(dbl)}</span>` : "", ref ? `<span class="tag wait">${ref} non publiable${pl(ref)}</span>` : ""].join("");
       const ouvert = ouverts.has(g.cle) || !!q;
       const aEnvoyer = toutesG.filter(f => !f.r.Lien_envoye && !f.fiche && f.cat_ !== "publie" && !f.doublon && !f.refus).length;
@@ -704,7 +707,8 @@ function panneaux(groupes, attentes) {
 
 function pastille(f) {
   const [cls, txt] = f.historique && f.cat_ === "saio" ? ["warn", "À retrouver"] : PASTILLE[f.cat_] || ["wait", ""];
-  return `<span class="pill ${cls}">${txt}</span>`;
+  const aide = f.cat_ === "parcoursup" ? AIDE_AUTO : f.cat_ === "nonpub" ? f.next.txt : "";
+  return `<span class="pill ${cls}"${aide ? ` title="${esc(aide)}"` : ""}>${txt}</span>${f.cat_ === "nonpub" && /Rafael/.test(f.next.txt) ? `<small class="rafael">à mettre à jour dans Rafael</small>` : ""}`;
 }
 
 // Onglet « Nouvelles demandes » : une ligne par formation, une case par étape (cliquable), puis la prochaine action
@@ -725,6 +729,8 @@ function ligneFormation(f) {
   if (r.Lien_Parcoursup) sous.push(`<a href="${esc(r.Lien_Parcoursup)}" target="_blank" rel="noopener">fiche Parcoursup</a>`);
   const couleur = { saio: "warn", attente: "wait", publie: "ok" }[f.cat_] || "wait";
   const titre = f.cat_ === "saio" ? "À faire au SAIO" : f.next.titre;
+  const etiquette = f.publiable ? ` <span class="pill okc" title="Tous les contrôles sont bons : il reste à publier au catalogue national">Publiable</span>`
+    : f.cat_ === "publie" ? ` <span class="pill ok">Publiée</span>` : "";
   const boutons = [f.fiche ? `<button class="btn petit" data-fiche="${r.id}">Voir la fiche</button>` : "",
     f.refus ? `<button class="btn-lien gris" data-annuler-refus="${r.id}">annuler la décision</button>`
       : f.cat_ !== "publie" ? `<button class="btn-lien" data-refus="${r.id}" title="Après expertise : la formation ne peut pas être publiée">Non publiable…</button>` : "",
@@ -733,7 +739,7 @@ function ligneFormation(f) {
   return `<tr class="ligne-f" data-id="${r.id}">
     <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "(sans intitulé)")}</b>${boutonMenuF(r, true)}${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${ligneDoublon(f)}${noteRefusAvant(r)}${noteFermeture(r)}${resumeNotes(r)}</td>
     ${cases}
-    <td class="action ${couleur}"><b>${esc(titre)}</b><span>${esc(f.next.txt)}</span>${boutons.trim() ? `<div>${boutons}</div>` : ""}</td></tr>`;
+    <td class="action ${couleur}"><b>${esc(titre)}</b>${etiquette}<span>${esc(f.next.txt)}</span>${boutons.trim() ? `<div>${boutons}</div>` : ""}</td></tr>`;
 }
 
 // Demande d'une formation déjà ouverte : laquelle, et les deux suites possibles
