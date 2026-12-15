@@ -7,11 +7,11 @@
 <script src="https://docs.getgrist.com/grist-plugin-api.js" defer></script>
 <script src="lib/xlsx.full.min.js" defer></script>
 <script src="regles.js?v=1" defer></script>
-<script src="controle.js?v=12" defer></script>
+<script src="controle.js?v=13" defer></script>
 <script src="notes.js?v=9" defer></script>
-<script src="pdf.js?v=12" defer></script>
+<script src="pdf.js?v=13" defer></script>
 <script src="fermetures.js?v=2" defer></script>
-<script src="suivi.js?v=79" defer></script>
+<script src="suivi.js?v=80" defer></script>
 <style>
   :root {
     --bg: #f6f6f6; --card: #ffffff; --text: #1e1e1e; --muted: #666; --line: #e5e5e5;
@@ -52,8 +52,8 @@
   .tag.warn { background: var(--amber-bg); color: var(--amber); }
   .tag.ko { background: var(--red-bg); color: var(--red); }
   .tag.wait { background: var(--grey-bg); color: var(--muted); }
-  button.tag.ferm { border: 1px solid var(--amber); background: var(--amber-bg); color: var(--amber); cursor: pointer; font: inherit; font-size: 12px; }
-  button.tag.ferm.ko { border-color: var(--red); background: var(--red-bg); color: var(--red); }
+  .tag.ferm { border: 1px solid var(--amber); background: var(--amber-bg); color: var(--amber); cursor: pointer; font: inherit; font-size: 12px; }
+  .tag.ferm.ko { border-color: var(--red); background: var(--red-bg); color: var(--red); }
   .ferm-ligne { font-size: 12px; color: var(--red); margin-top: 2px; }
   .doublon-ligne { font-size: 12px; color: var(--amber); margin-top: 2px; } .doublon-ligne.gris { color: var(--muted); } .doublon-ligne .btn-lien { font-size: 12px; }
   table.ferm-table td { vertical-align: top; } table.ferm-table tr.meme td { background: var(--red-bg); }
@@ -219,6 +219,8 @@
   .cellule.ok { background: var(--green-bg); color: var(--green); } .cellule.ko { background: var(--red-bg); color: var(--red); }
   .cellule.todo { background: var(--grey-bg); color: #999; } .cellule.cur { background: var(--amber-bg); color: var(--amber); box-shadow: inset 0 0 0 2px #f5a000; }
   .cellule:hover { filter: brightness(.95); }
+  .cellule.datee:hover::after { content: " ✎"; }
+  #chips .retour { margin-right: 6px; }
   .suivi-etapes .action { width: 250px; font-size: 13px; } .suivi-etapes .action b { display: block; font-size: 12.5px; }
   .suivi-etapes .action span { display: block; color: #444; } .suivi-etapes .action div { margin-top: 5px; }
   .suivi-etapes .action.ko b { color: var(--red); } .suivi-etapes .action.warn b { color: var(--amber); } .suivi-etapes .action.ok b { color: var(--green); } .suivi-etapes .action.wait b { color: #555; }
@@ -238,6 +240,7 @@
   .c-item b { display: block; font-size: 13px; } .c-item small { display: block; color: var(--muted); font-size: 11.5px; }
   .c-item:hover { background: #f7f8fd; } .c-item.sel { background: #eef1fb; box-shadow: inset 3px 0 0 var(--blue); }
   .c-pt { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex: none; background: #cfd3da; }
+  .c-pt.encours { background: transparent; box-shadow: inset 0 0 0 2px #cfd3da; }
   .c-pt.ok { background: var(--green); } .c-pt.ko { background: var(--red); } .c-pt.surv, .c-pt.incomplet { background: #f5a000; }
   .c-det { padding: 16px 20px; } .c-det h2 { margin: 0; font-size: 17px; } .c-sous { color: var(--muted); margin: 2px 0 10px; }
   .c-liens { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 4px; }

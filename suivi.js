@@ -137,7 +137,10 @@ function trouverCatalogue(f) {
 // Mots, abréviations, noms collés, « déjà ouverte » : règles communes avec le module Thunderbird, dans regles.js.
 // le nom de l'établissement correspond-il à l'organisme, une fois les espaces et la ponctuation retirés ?
 const memeNomColle = (nom, c) => { const n = colle(nom); return n.length >= 4 && (c._corg || "").includes(n); };
-const estHistorique = r => !!(r.Origine && !r.Mail_recu && !ficheDe(r));
+// Nouvelle demande publiée lors d'une campagne précédente (publiée avant le 1er septembre de la campagne en cours) :
+// elle est désormais suivie comme une formation déjà ouverte, revérifiée avec l'export (calculé à l'affichage, rien n'est écrit)
+const estBasculee = r => !!(r.Publiee === "Publiée" && r.Publiee_le && r.Publiee_le < debutCampagne());
+const estHistorique = r => !!(r.Origine && !r.Mail_recu && !ficheDe(r)) || estBasculee(r);
 
 // Nouvelle demande d'une formation déjà ouverte pour le même établissement (onglet « Formations déjà ouvertes ») :
 // même établissement (nom collé, l'un contenant l'autre) et tous les mots utiles de l'intitulé demandé dans l'intitulé ouvert.
@@ -160,7 +163,7 @@ function dejaOuvertes(etab, formation) {
 let LIENS = { cle: null, map: new Map() };
 function cleExportDe(r) {
   if (r.Cle_carif) return r.Cle_carif === "ABSENTE" ? "" : r.Cle_carif;
-  if (estHistorique(r)) return "";
+  if (estHistorique(r) && !estBasculee(r)) return "";
   const c = trouverCatalogue(ficheDe(r));
   return c ? c.Cle_ME : "";
 }
@@ -180,7 +183,7 @@ const decrireCourt = x => (x.g_ta_cod ? "n° " + x.g_ta_cod : "« " + x.Formatio
 // sauf celles marquées « ce n'est pas la même »
 function demandesSur(h) {
   const k = cleExportDe(h);
-  return ROWS.filter(x => !estHistorique(x) && x.Deja_ouverte !== "NON" && x.Publiee !== "Publiée"
+  return ROWS.filter(x => !estHistorique(x) && x.Deja_ouverte !== "NON" && x.Publiee !== "Publiée" && !estRefusee(x)
     && ((k && cleExportDe(x) === k) || doublonDe(x).includes(h)));
 }
 // Message commun quand plusieurs lignes du suivi pointent vers la même formation de l'export : ce que c'est, et quoi faire
@@ -196,8 +199,12 @@ function conseilMemeExport(r, autres) {
 // elle sort des « à faire », et une demande ultérieure de la même formation le rappelle.
 const MOTIFS_REFUS = ["Titre ou diplôme de niveau 3 (hors Parcoursup)", "Pas en apprentissage (contrat de professionnalisation, formation continue…)",
   "Pas de session à la rentrée visée", "Recrutement hors Parcoursup maintenu", "Organisme non éligible (Qualiopi, UAI…)", "Autre motif"];
+// Formation déjà ouverte : ne doit plus être publiée (la vérification de l'export ne suffit pas à le dire)
+const MOTIFS_RETRAIT = ["Fermeture ou retrait demandé par l'établissement", "Plus en apprentissage", "Recrutement hors Parcoursup maintenu",
+  "Organisme non éligible (Qualiopi, UAI…)", "Autre motif"];
 const estRefusee = r => r.Decision === "Non publiable";
 const dateCourteLongue = t => t ? new Date(t * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC" }) : "";
+const motifDecision = r => (r.Motif_decision || "décision du SAIO") + (r.Decision_le ? " (" + dateCourteLongue(r.Decision_le) + ")" : "");
 // Demandes du même établissement déjà jugées non publiables, dont l'intitulé correspond (même règle que « déjà ouverte »)
 function refuseesAvant(r) {
   if (estRefusee(r) || estHistorique(r)) return [];
@@ -214,10 +221,10 @@ function noteRefusAvant(r) {
 function jugerNonPubliable(id, ancre) {
   const r = ROWS.find(x => x.id === id);
   if (!r) return;
-  const pop = nouvellePop("pop-large");
+  const pop = nouvellePop("pop-large"), motifs = estHistorique(r) ? MOTIFS_RETRAIT : MOTIFS_REFUS;
   pop.innerHTML = `<b>Non publiable — ${esc(r.Formation || "")}</b>
-    <p class="rien">La formation sort des « à faire ». La décision reste visible et peut être annulée.</p>
-    <div>${MOTIFS_REFUS.map((m, i) => `<label class="case"><input type="radio" name="motif" value="${esc(m)}"${i === 0 ? " checked" : ""}> ${esc(m)}</label>`).join("")}</div>
+    <p class="rien">${estHistorique(r) ? "Formation déjà ouverte : elle ne sera plus publiée, même si l'export Carif-Oref est à jour." : "La formation sort des « à faire »."} La décision reste visible et peut être annulée.</p>
+    <div>${motifs.map((m, i) => `<label class="case"><input type="radio" name="motif" value="${esc(m)}"${i === 0 ? " checked" : ""}> ${esc(m)}</label>`).join("")}</div>
     <label>Précision <small>(facultatif)</small><input id="refus-precision" placeholder="Ex. titre pro de niveau 3"></label>
     <div class="pop-btns"><button class="btn rouge" id="refus-ok">Enregistrer : non publiable</button><button class="btn gris" id="refus-annul">Annuler</button></div>`;
   placer(pop, ancre || null);
@@ -329,7 +336,7 @@ async function rapprocherAuto() {
   // une formation de l'export déjà rattachée à une autre ligne, ou sûre pour deux lignes, est laissée au choix du SAIO
   const proposees = new Map();
   for (const r of ROWS) {
-    if ((r.Cle_carif && r.Cle_carif !== "ABSENTE") || !estHistorique(r)) continue;
+    if ((r.Cle_carif && r.Cle_carif !== "ABSENTE") || !estHistorique(r) || cleExportDe(r)) continue;
     const { liste, sur } = candidatsHistorique(r);
     if (sur) { const k = liste[0].c.Cle_ME; proposees.set(k, [...(proposees.get(k) || []), r.id]); }
   }
@@ -386,18 +393,20 @@ function analyser(r, maintenant) {
   ];
   const base = { e, fiche, cat };
   // déjà ouverte sur Parcoursup : le circuit complet a été fait ; à chaque campagne on revérifie seulement l'export Carif-Oref
-  if (r.Origine && !r.Mail_recu && !fiche) {
-    const lie = catalogueLie(r), cible = rentreeCible();
+  if (estHistorique(r)) {
+    const lie = catalogueLie(r) || (estBasculee(r) && r.Cle_carif !== "ABSENTE" ? cat : null), cible = rentreeCible();
     const pb = lie ? problemesCarif(lie) : [];
     const e6 = !CATALOGUE.length ? etat("todo") : r.Cle_carif === "ABSENTE" || pb.length ? etat("ko") : lie ? etat("done") : etat("todo");
     const h = { ...base, cat: lie, historique: true, e: ETAPES.map((x, i) => i === 5 ? e6 : etat("done")) };
     const pub = r.Publiee_le ? new Date(r.Publiee_le * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC" }) : "";
-    const num = `Ouverte en ${cible - 1} sur Parcoursup${pub ? " (publiée le " + pub + ")" : ""}${r.g_ta_cod ? " · n° " + r.g_ta_cod : ""}`;
+    const num = `Ouverte en ${anneeOuverture(r)} sur Parcoursup${pub ? " (publiée le " + pub + ")" : ""}${r.g_ta_cod ? " · n° " + r.g_ta_cod : ""}`;
+    // décision du SAIO : la formation ne doit plus être publiée (fermeture, retrait demandé…)
+    if (estRefusee(r)) return { ...h, refus: true, cat_: "refus", next: { cls: "wait", titre: "Non publiable", txt: motifDecision(r) } };
     if (!CATALOGUE.length) return { ...h, cat_: "attente", next: { cls: "warn", titre: "Revérification " + cible, txt: "Importer l'export Carif-Oref pour vérifier" } };
-    if (r.Cle_carif === "ABSENTE") return { ...h, cat_: "nonpub", next: { cls: "wait", titre: "Non publiable pour " + cible,
+    if (r.Cle_carif === "ABSENTE") return { ...h, cat_: "nonpub", next: { cls: "wait", titre: "Bloquée pour " + cible,
       txt: "Absente de l'export Carif-Oref : à déclarer dans Rafael (Cap Métiers)" } };
-    if (!lie) return { ...h, rappro: true, cat_: "saio", next: { cls: "warn", titre: "À faire au SAIO", txt: "Retrouver la formation dans l'export Carif-Oref" } };
-    if (pb.length) return { ...h, cat_: "nonpub", next: { cls: "wait", titre: "Non publiable pour " + cible, txt: "À mettre à jour dans Rafael (Cap Métiers) : " + pb.join(" · ").replace(/ → dates à mettre à jour/g, "") } };
+    if (!lie) return { ...h, rappro: true, cat_: "saio", next: { cls: "warn", titre: "À retrouver", txt: "Retrouver la formation dans l'export Carif-Oref" } };
+    if (pb.length) return { ...h, cat_: "nonpub", next: { cls: "wait", titre: "Bloquée pour " + cible, txt: "À mettre à jour dans Rafael (Cap Métiers) : " + pb.join(" · ").replace(/ → dates à mettre à jour/g, "") } };
     return { ...h, cat_: "parcoursup", next: { cls: "ok", titre: "Publiable", txt: `${num} · publiable pour la rentrée ${cible} : publication automatique` } };
   }
   if (r.Publiee === "Publiée") return { ...base, cat_: "publie", next: { cls: "ok", titre: "Terminé", txt: "Publiée au catalogue national" } };
@@ -407,8 +416,7 @@ function analyser(r, maintenant) {
   // décision du SAIO (non publiable, déjà ouverte vérifiée) : prime sur les corrections demandées à l'établissement
   // formations déjà ouvertes rattachées à la même formation de l'export que cette demande
   const memeExport = cat && r.Publiee !== "Publiée" ? autresRattaches(cat.Cle_ME, r.id).filter(estHistorique) : [];
-  if (estRefusee(r)) return { ...base, refus: true, cat_: "refus", next: { cls: "wait", titre: "Non publiable",
-    txt: (r.Motif_decision || "décision du SAIO") + (r.Decision_le ? " (" + dateCourteLongue(r.Decision_le) + ")" : "") } };
+  if (estRefusee(r)) return { ...base, refus: true, cat_: "refus", next: { cls: "wait", titre: "Non publiable", txt: motifDecision(r) } };
   if (r.Deja_ouverte === "OUI") {
     const parTitre = doublonDe(r), doublon = parTitre.length ? parTitre : memeExport, h = doublon[0];
     return { ...base, doublon, verifie: true, cat_: "doublon", next: { cls: "wait", titre: "Déjà ouverte, vérifiée",
@@ -488,6 +496,22 @@ async function ajouter(liste) {
 // ------------------------------------------------------------------ affichage principal
 
 let filtre = "tous", recherche = "";
+// Dernier calcul de l'affichage (par ligne du suivi, et groupes d'établissements), repris par le contrôle d'affichage et le PDF
+let ANALYSES = new Map(), GROUPES = [];
+// « voir » d'une demande vers la formation déjà ouverte (ou l'inverse) : on garde de quoi revenir (onglet, filtre, recherche)
+let RETOUR = null;
+const NOMS_ONGLETS = { demandes: "Nouvelles demandes", ouvertes: "Formations déjà ouvertes", controle: "Contrôle d'affichage" };
+function poserRecherche(v) { recherche = v; const q = document.getElementById("q"); if (q) q.value = v; }
+function allerVers(o, q) {
+  RETOUR = { onglet, filtre, recherche };
+  onglet = o; filtre = "tous"; poserRecherche(q);
+  rendre();
+}
+function revenir() {
+  if (!RETOUR) return;
+  ({ onglet, filtre } = RETOUR); poserRecherche(RETOUR.recherche); RETOUR = null;
+  rendre();
+}
 // Tuile de chiffre clé, cliquable pour filtrer la liste (un second clic retire le filtre)
 function tuile(f, cls, nb, lib) {
   return `<button class="kpi ${cls}${filtre === f ? " actif" : ""}" data-f="${f}" title="${filtre === f ? "Retirer le filtre" : "Afficher seulement : " + esc(lib)}"><b>${nb}</b><span>${esc(lib)}</span></button>`;
@@ -495,11 +519,14 @@ function tuile(f, cls, nb, lib) {
 let onglet = "demandes";
 try { const o = localStorage.getItem("suivi-onglet"); onglet = ["ouvertes", "controle"].includes(o) ? o : "demandes"; } catch (e) { /* stockage indisponible */ }
 // Code couleur commun : vert à contour = publiable (reste à publier, ou publication automatique), vert plein = publiée
-const PASTILLE = { saio: ["warn", "À faire SAIO"], attente: ["wait", "En attente"], publie: ["ok", "Publiée"], parcoursup: ["okc", "Publiable · automatique"], nonpub: ["wait", "Non publiable"] };
+// Lexique commun (écran, PDF, manuel) : À faire au SAIO · En attente · Publiable · Publiée · Non publiable (décision du SAIO)
+// · Bloquée · Rafael (déjà ouverte, à mettre à jour dans Rafael) · À retrouver (dans l'export) ; le bouton est toujours « Retrouver »
+const PASTILLE = { saio: ["warn", "À faire au SAIO"], attente: ["wait", "En attente"], publie: ["ok", "Publiée"], parcoursup: ["okc", "Publiable"],
+  nonpub: ["wait", "Bloquée · Rafael"], refus: ["wait", "Non publiable"], doublon: ["wait", "Déjà ouverte"] };
 const AIDE_AUTO = `Sera publiée automatiquement sur Parcoursup si les informations sont à jour dans Rafael (Cap Métiers) pour la rentrée ${rentreeCible()}.`;
 const CHIPS = {
-  demandes: [["tous", "Tous"], ["saio", "À faire au SAIO"], ["attente", "En attente de l'établissement"], ["publiable", "Publiables (à publier)"], ["publie", "Publiées"], ["refus", "Non publiables"]],
-  ouvertes: [["tous", "Tous"], ["parcoursup", "Publiables"], ["nonpub", "Non publiables"], ["saio", "À retrouver dans l'export"], ["revoir", "Rapprochements à revoir"]],
+  demandes: [["tous", "Tous"], ["saio", "À faire au SAIO"], ["attente", "En attente"], ["publiable", "Publiables"], ["publie", "Publiées"], ["refus", "Non publiables"]],
+  ouvertes: [["tous", "Tous"], ["parcoursup", "Publiables"], ["nonpub", "Bloquées · Rafael"], ["saio", "À retrouver"], ["refus", "Non publiables"], ["revoir", "Rapprochements à revoir"]],
   controle: [["afaire", "À contrôler"], ["ko", "Non conformes"], ["surv", "À surveiller"], ["ok", "Conformes"], ["tous", "Tous"]],
 };
 const ouverts = new Set();
@@ -515,6 +542,7 @@ function rendre() {
   const maintenant = aujourdhui();
   const tousGroupes = construire(ROWS, maintenant);
   const toutes = tousGroupes.flatMap(g => g.formations);
+  ANALYSES = new Map(toutes.map(f => [f.r.id, f])); GROUPES = tousGroupes;
   const dansOnglet = f => !!f.historique === (onglet === "ouvertes");
   const groupes = tousGroupes.map(g => ({ ...g, formations: g.formations.filter(dansOnglet) })).filter(g => g.formations.length);
   const n = c => toutes.filter(f => dansOnglet(f) && f.cat_ === c).length;
@@ -534,9 +562,10 @@ function rendre() {
   const attentes = enAttente(groupes);
   if (kpis) {
     kpis.innerHTML = onglet === "controle" ? kpisControle() : onglet === "ouvertes"
-      ? tuile("parcoursup", "okc", n("parcoursup"), "publiables " + rentreeCible() + " · automatique") + tuile("nonpub", "", n("nonpub"), "non publiables en l'état") + tuile("saio", "warn", n("saio"), "à retrouver dans l'export")
-      : tuile("saio", "warn", n("saio"), "à faire au SAIO") + tuile("attente", "", n("attente"), "en attente des établissements")
-        + tuile("publiable", "okc", toutes.filter(f => !f.historique && f.publiable).length, "publiables à publier") + tuile("publie", "ok", n("publie"), "publiées");
+      ? tuile("parcoursup", "okc", n("parcoursup"), "publiables") + tuile("nonpub", "", n("nonpub"), "bloquées · Rafael") + tuile("saio", "warn", n("saio"), "à retrouver")
+        + (n("refus") ? tuile("refus", "", n("refus"), "non publiables") : "")
+      : tuile("saio", "warn", n("saio"), "à faire au SAIO") + tuile("attente", "", n("attente"), "en attente")
+        + tuile("publiable", "okc", toutes.filter(f => !f.historique && f.publiable).length, "publiables") + tuile("publie", "ok", n("publie"), "publiées");
     kpis.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => { filtre = filtre === b.dataset.f ? "tous" : b.dataset.f; rendre(); }));
   }
   const nouv = document.getElementById("nouveau");
@@ -552,14 +581,14 @@ function rendre() {
   const aSaio = h => toutes.filter(f => !!f.historique === h && f.cat_ === "saio").length;
   const badges = h => h
     ? (aSaio(h) ? `<em class="b-warn">${aSaio(h)} à retrouver</em>` : "")
-    : (aSaio(h) ? `<em class="b-warn">${aSaio(h)} à faire</em>` : "");
+    : (aSaio(h) ? `<em class="b-warn">${aSaio(h)} à faire au SAIO</em>` : "");
   const ong = document.getElementById("onglets");
   if (ong) {
     ong.innerHTML = `<button class="onglet${onglet === "demandes" ? " on" : ""}" data-onglet="demandes">Nouvelles demandes <span>${nDem}</span>${badges(false)}</button>
-      <button class="onglet${onglet === "ouvertes" ? " on" : ""}" data-onglet="ouvertes" title="Formations ouvertes en ${cible - 1}, revérifiées pour la rentrée ${cible}">Formations déjà ouvertes <span>${nOuv}</span>${badges(true)}</button>
+      <button class="onglet${onglet === "ouvertes" ? " on" : ""}" data-onglet="ouvertes" title="Formations ouvertes sur Parcoursup lors des campagnes précédentes, revérifiées pour la rentrée ${cible}">Formations déjà ouvertes <span>${nOuv}</span>${badges(true)}</button>
       <button class="onglet${onglet === "controle" ? " on" : ""}" data-onglet="controle">Contrôle d'affichage${(() => { const n = aControler(); return n ? `<em class="b-warn">${n} à contrôler</em>` : ""; })()}</button>`;
     ong.querySelectorAll("[data-onglet]").forEach(b => b.addEventListener("click", () => {
-      onglet = b.dataset.onglet; filtre = "tous";
+      onglet = b.dataset.onglet; filtre = "tous"; RETOUR = null;
       try { localStorage.setItem("suivi-onglet", onglet); } catch (e) { /* stockage indisponible */ }
       rendre();
     }));
@@ -572,8 +601,10 @@ function rendre() {
         ? `<span class="filtre-actif">Filtre : ${esc((CHIPS.controle.find(([k]) => k === filtre) || [, filtre])[1])} <button class="btn-lien" id="sans-filtre">✕ tout afficher</button></span>` : "";
       const sf = document.getElementById("sans-filtre"); if (sf) sf.addEventListener("click", () => { filtre = "tous"; rendre(); });
     } else {
-      chips.innerHTML = CHIPS[onglet].map(([k, l]) => `<button class="chip${filtre === k ? " on" : ""}" data-f="${k}">${l}</button>`).join("");
+      chips.innerHTML = (RETOUR ? `<button class="btn petit gris retour" id="revenir" title="Revenir à l'onglet, au filtre et à la recherche d'avant">← revenir à ${esc(NOMS_ONGLETS[RETOUR.onglet])}</button>` : "")
+        + CHIPS[onglet].map(([k, l]) => `<button class="chip${filtre === k ? " on" : ""}" data-f="${k}">${l}</button>`).join("");
       chips.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => { filtre = c.dataset.f; rendre(); }));
+      const rv = document.getElementById("revenir"); if (rv) rv.addEventListener("click", revenir);
     }
   }
   const q = norm(recherche);
@@ -589,8 +620,9 @@ function rendre() {
       if (!fs.length) return "";
       // pastilles et nombre : seulement les formations affichées (filtre et recherche), « sur N » quand une partie est masquée
       const tot = g.formations.length, c = k => fs.filter(f => f.cat_ === k).length, pl = k => k > 1 ? "s" : "";
-      const ok = c("parcoursup"), np = c("nonpub"), ar = c("saio"), rv = fs.filter(f => raisonsRevoir(f.r, f.cat).length).length;
-      const tags = [rv ? `<span class="tag warn">${rv} à revoir</span>` : "", ar ? `<span class="tag warn">${ar} à retrouver</span>` : "", np ? `<span class="tag wait">${np} non publiable${pl(np)}</span>` : "",
+      const ok = c("parcoursup"), np = c("nonpub"), ar = c("saio"), ref = c("refus"), rv = fs.filter(f => raisonsRevoir(f.r, f.cat).length).length;
+      const tags = [rv ? `<span class="tag warn">${rv} à revoir</span>` : "", ar ? `<span class="tag warn">${ar} à retrouver</span>` : "", np ? `<span class="tag wait">${np} bloquée${pl(np)} · Rafael</span>` : "",
+        ref ? `<span class="tag wait">${ref} non publiable${pl(ref)}</span>` : "",
         ok ? `<span class="tag ok">${ok} publiable${pl(ok)}</span>` : ""].join("");
       const ouvert = ouverts.has(g.cle) || !!q;
       return `<section class="etab${ouvert ? " open" : ""}" data-cle="${esc(g.cle)}">
@@ -611,7 +643,7 @@ function rendre() {
       const tot = toutesG.length, c = k => fs.filter(f => f.cat_ === k).length;
       const sai = c("saio"), att = c("attente"), fin = c("publie"), dbl = c("doublon"), ref = c("refus"), pub = fs.filter(f => f.publiable).length;
       const pl = k => k > 1 ? "s" : "";
-      const tags = [sai ? `<span class="tag warn">${sai} à faire SAIO</span>` : "",
+      const tags = [sai ? `<span class="tag warn">${sai} à faire au SAIO</span>` : "",
         att ? `<span class="tag wait">${att} en attente</span>` : "", pub ? `<span class="tag okc">${pub} publiable${pl(pub)}</span>` : "", fin ? `<span class="tag ok">${fin} publiée${pl(fin)}</span>` : "",
         dbl ? `<span class="tag wait">${dbl} déjà ouverte${pl(dbl)}</span>` : "", ref ? `<span class="tag wait">${ref} non publiable${pl(ref)}</span>` : ""].join("");
       const ouvert = ouverts.has(g.cle) || !!q;
@@ -711,7 +743,7 @@ function panneaux(groupes, attentes) {
 function pastille(f) {
   const [cls, txt] = f.historique && f.cat_ === "saio" ? ["warn", "À retrouver"] : PASTILLE[f.cat_] || ["wait", ""];
   const aide = f.cat_ === "parcoursup" ? AIDE_AUTO : f.cat_ === "nonpub" ? f.next.txt : "";
-  return `<span class="pill ${cls}"${aide ? ` title="${esc(aide)}"` : ""}>${txt}</span>${f.cat_ === "nonpub" && /Rafael/.test(f.next.txt) ? `<small class="rafael">à mettre à jour dans Rafael</small>` : ""}`;
+  return `<span class="pill ${cls}"${aide ? ` title="${esc(aide)}"` : ""}>${txt}</span>${f.cat_ === "nonpub" || f.refus ? `<small class="rafael">${esc(f.next.txt.replace(/^À mettre à jour dans Rafael \(Cap Métiers\) : /, ""))}</small>` : ""}`;
 }
 
 // Onglet « Nouvelles demandes » : une ligne par formation, une case par étape (cliquable), puis la prochaine action
@@ -726,7 +758,8 @@ function ligneFormation(f) {
     else if (st === "ko" && prochaine === -1 && (f.verifie || f.refus)) { /* décision prise : plus rien à corriger */ }
     else if (st === "ko") { cls = "ko"; txt = et.type === "verif" ? "à corriger" : et.type === "auto" ? "✗ à corriger" : "!"; }
     else if (i === prochaine) { cls = "cur"; txt = A_FAIRE[i]; }
-    return `<td class="e"><button class="cellule ${cls}" data-id="${r.id}" data-etape="${i}" title="${esc(et.nom)} — cliquer pour ouvrir">${esc(txt)}</button></td>`;
+    const corriger = et.col === "Lien_envoye" && r.Lien_envoye;
+    return `<td class="e"><button class="cellule ${cls}${corriger ? " datee" : ""}" data-id="${r.id}" data-etape="${i}" title="${esc(et.nom)} — ${corriger ? "cliquer pour corriger la date d'envoi" : "cliquer pour ouvrir"}">${esc(txt)}</button></td>`;
   }).join("");
   const sous = [];
   if (r.Lieu) sous.push(esc(r.Lieu));
@@ -738,7 +771,7 @@ function ligneFormation(f) {
   const boutons = [f.fiche ? `<button class="btn petit" data-fiche="${r.id}">Voir la fiche</button>` : "",
     f.refus ? `<button class="btn-lien gris" data-annuler-refus="${r.id}">annuler la décision</button>`
       : f.cat_ !== "publie" ? `<button class="btn-lien" data-refus="${r.id}" title="Après expertise : la formation ne peut pas être publiée">Non publiable…</button>` : "",
-    f.rappro ? `<button class="btn petit" data-rappro="${r.id}">Retrouver dans l'export</button>` : "",
+    f.rappro ? `<button class="btn petit" data-rappro="${r.id}" title="Retrouver la formation dans l'export Carif-Oref">Retrouver</button>` : "",
     f.doublon && f.doublon.length && !f.verifie ? `<button class="btn petit vert" data-verifie="${r.id}" title="C'est bien la formation déjà ouverte : la demande sort des « à faire »">✓ Vérifiée</button>` : ""].join(" ");
   return `<tr class="ligne-f" data-id="${r.id}">
     <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "(sans intitulé)")}</b>${boutonMenuF(r, true)}${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${ligneDoublon(f)}${noteRefusAvant(r)}${noteFermeture(r)}${resumeNotes(r)}</td>
@@ -761,7 +794,8 @@ function ligneDoublon(f) {
 function ligneOuverte(g, f) {
   const r = f.r, c = f.cat, ok = '<span class="ok">✓</span>', ko = '<span class="ko">✗</span>';
   const pub = r.Publiee_le ? "publiée le " + new Date(r.Publiee_le * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC" }) : "";
-  const sous = [r.Lieu ? esc(r.Lieu) : "", r.Lien_Parcoursup ? `<a href="${esc(r.Lien_Parcoursup)}" target="_blank" rel="noopener">fiche Parcoursup${r.g_ta_cod ? " n° " + esc(r.g_ta_cod) : ""}</a>` : "", pub].filter(Boolean);
+  const sous = [r.Lieu ? esc(r.Lieu) : "", r.Lien_Parcoursup ? `<a href="${esc(r.Lien_Parcoursup)}" target="_blank" rel="noopener">fiche Parcoursup${r.g_ta_cod ? " n° " + esc(r.g_ta_cod) : ""}</a>` : "",
+    pub + (estBasculee(r) ? " (demande d'une campagne précédente)" : "")].filter(Boolean);
   let export_, dip = "—", ses = "—";
   if (!CATALOGUE.length) export_ = `<span class="gris">export non importé</span>`;
   else if (r.Cle_carif === "ABSENTE") export_ = `${ko} absente <button class="btn-lien" data-rappro="${r.id}">changer</button>`;
@@ -782,7 +816,8 @@ function ligneOuverte(g, f) {
   return `<tr class="ligne-o">
     <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "")}</b>${boutonMenuF(r, false)}${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${mentionDemande}${noteFermeture(r)}${resumeNotes(r)}</td>
     <td class="export">${export_}</td><td class="ck">${dip}</td><td class="ck">${ses}</td>
-    <td class="statut">${pastille(f)}</td></tr>`;
+    <td class="statut">${pastille(f)}<div>${f.refus ? `<button class="btn-lien gris" data-annuler-refus="${r.id}">annuler la décision</button>`
+      : `<button class="btn-lien gris" data-refus="${r.id}" title="La formation ne doit plus être publiée (fermeture, retrait demandé…)">Non publiable…</button>`}</div></td></tr>`;
 }
 
 async function renommerEtab(ancien) {
@@ -874,9 +909,7 @@ function brancher(zone) {
   zone.querySelectorAll("[data-lignes]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); basculerLignes(b); }));
   zone.querySelectorAll("[data-voir-demande]").forEach(b => b.addEventListener("click", ev => {
     ev.stopPropagation();
-    onglet = "demandes"; filtre = "tous"; recherche = b.dataset.voirDemande;
-    const q = document.getElementById("q"); if (q) q.value = recherche;
-    rendre();
+    allerVers("demandes", b.dataset.voirDemande);
   }));
   zone.querySelectorAll("[data-rappro-etab]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); rapprocherEtab(b.dataset.rapproEtab); }));
   zone.querySelectorAll("[data-suppr-doublon]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); supprimerFormation(Number(b.dataset.supprDoublon)); }));
@@ -887,9 +920,7 @@ function brancher(zone) {
   zone.querySelectorAll("[data-pas-doublon]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); maj(Number(b.dataset.pasDoublon), { Deja_ouverte: "NON" }); }));
   zone.querySelectorAll("[data-voir-ouverte]").forEach(b => b.addEventListener("click", ev => {
     ev.stopPropagation();
-    onglet = "ouvertes"; filtre = "tous"; recherche = b.dataset.voirOuverte;
-    const q = document.getElementById("q"); if (q) q.value = recherche;
-    rendre();
+    allerVers("ouvertes", b.dataset.voirOuverte);
   }));
   zone.querySelectorAll("[data-fermetures]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); ouvrirFermetures(b.dataset.fermetures, b); }));
 }
@@ -930,7 +961,7 @@ function ouvrirEtape(bouton, id, i) {
       ${f.cat ? `<ul class="controles" style="columns:1">
         <li>${/archiv/i.test(f.cat.Etat_diplome || "") ? '<span class="ko">✗</span>' : f.cat.Etat_diplome ? '<span class="ok">✓</span>' : "?"} Diplôme : ${esc(f.cat.Etat_diplome || "état inconnu (réimporter l'export)")}</li>
         <li>${rentreeOk(f.cat) === false ? '<span class="ko">✗</span>' : rentreeOk(f.cat) ? '<span class="ok">✓</span>' : "?"} Sessions — ${esc(texteRentree(f.cat))} (attendu : un début ${texteFenetre()})</li></ul>` : ""}
-      ${CATALOGUE.length ? `<div class="pop-btns"><button class="btn petit" id="pop-rappro">${f.cat || r.Cle_carif ? "Changer la formation de l'export" : "Retrouver dans l'export"}</button></div>` : ""}`;
+      ${CATALOGUE.length ? `<div class="pop-btns"><button class="btn petit" id="pop-rappro">${f.cat || r.Cle_carif ? "Changer la formation de l'export" : "Retrouver"}</button></div>` : ""}`;
     placer(pop, bouton);
     const br = document.getElementById("pop-rappro");
     if (br) br.addEventListener("click", ev => { ev.stopPropagation(); rapprocher(id); });
@@ -954,7 +985,8 @@ function ouvrirEtape(bouton, id, i) {
   const effacer = r[et.col] ? `<button class="btn gris" data-v="vide">Effacer</button>` : "";
   let corps;
   if (et.type === "date") {
-    corps = `<label>${et.nom} le <input type="date" id="pop-date" value="${versInput(r[et.col]) || versInput(aujourdhui())}"></label>
+    corps = (et.col === "Lien_envoye" ? `<p class="rien">Date à laquelle l'établissement a reçu le lien : le mail part d'abord pour validation interne,
+      corrigez-la s'il a été transmis plus tard. Le délai « fiche à remplir » compte à partir de cette date.</p>` : "") + `<label>${et.nom} le <input type="date" id="pop-date" value="${versInput(r[et.col]) || versInput(aujourdhui())}"></label>
       <div class="pop-btns"><button class="btn" data-v="ok">Valider</button>${effacer}</div>`;
   } else if (et.type === "verif") {
     corps = `<div class="pop-btns"><button class="btn vert" data-v="Conforme">Conforme</button><button class="btn rouge" data-v="À corriger">À corriger</button>${effacer}</div>`;
@@ -1358,12 +1390,20 @@ function editerContact(etab, ancre) {
 // et HTML à copier-coller, où les liens sont posés sur les mots comme dans le texte d'origine.
 // Blocs : ["p", texte] paragraphe · ["t", texte] rubrique « • » · ["li", texte] condition « – » · ["fiches"] liens des fiches ;
 // liens dans le texte au format [libellé](adresse).
-function blocsMailFiche(contactNom) {
+function formuleAppel(contactNom) {
   const c = String(contactNom || "").trim();
-  const appel = /^(mme|madame)\b/i.test(c) ? "Madame," : /^(m\.|mr\.?|monsieur)(\s|$)/i.test(c) ? "Monsieur," : "Madame, Monsieur,";
+  return /^(mme|madame)\b/i.test(c) ? "Madame," : /^(m\.|mr\.?|monsieur)(\s|$)/i.test(c) ? "Monsieur," : "Madame, Monsieur,";
+}
+// Signature commune à tous les mails aux établissements
+const SIGNATURE_SRAIO = [
+  ["p", "Cordialement,"],
+  ["p", "LE SERVICE REGIONAL ACADEMIQUE DE L’INFORMATION, DE L’ORIENTATION ET DE LA LUTTE CONTRE LE DECROCHAGE SCOLAIRE"],
+  ["p", "5, rue Joseph de Carayon-Latour, CS 81499, 33060 BORDEAUX Cedex\nTél : 05 40 54 71 55\n[www.ac-bordeaux.fr](https://www.ac-bordeaux.fr)"],
+];
+function blocsMailFiche(contactNom) {
   const an = rentreeCible();
   return [
-    ["p", appel],
+    ["p", formuleAppel(contactNom)],
     ["p", "Nous avons pris connaissance de votre courriel relatif à une demande de référencement sur la plateforme Parcoursup."],
     ["p", "Vous trouverez ci-dessous les éléments d'information qui seront nécessaires à ce référencement :"],
     ["t", "Les formations concernées :"],
@@ -1381,24 +1421,24 @@ function blocsMailFiche(contactNom) {
     ["p", "Si vos formations concernent l'apprentissage et que les étapes préalables ont été réalisées, vous pouvez compléter la fiche de renseignement en ligne (une par formation) afin que nous puissions expertiser votre demande. Le nom de l'établissement et la formation y sont déjà renseignés :"],
     ["fiches"],
     ["p", "Nous vous souhaitons bonne réception de ces éléments."],
-    ["p", "Cordialement,"],
-    ["p", "LE SERVICE REGIONAL ACADEMIQUE DE L’INFORMATION, DE L’ORIENTATION ET DE LA LUTTE CONTRE LE DECROCHAGE SCOLAIRE"],
-    ["p", "5, rue Joseph de Carayon-Latour, CS 81499, 33060 BORDEAUX Cedex\nTél : 05 40 54 71 55\n[www.ac-bordeaux.fr](https://www.ac-bordeaux.fr)"],
+    ...SIGNATURE_SRAIO,
   ];
 }
 const LIEN_MD = /\[([^\]]+)\]\(([^)\s]+)\)/g;
 
-function texteMailFiche(rows, contactNom, lien) {
+function texteMailFiche(rows, contactNom, lien) { return texteBlocs(blocsMailFiche(contactNom), rows, lien); }
+function htmlMailFiche(rows, contactNom, lien) { return htmlBlocs(blocsMailFiche(contactNom), rows, lien); }
+function texteBlocs(blocs, rows, lien) {
   const t = x => x.replace(LIEN_MD, (m, l, u) => l === u.replace(/^https?:\/\//, "") ? l : `${l} <${u}>`);
-  return blocsMailFiche(contactNom).map(([k, x]) =>
+  return blocs.map(([k, x]) =>
     k === "fiches" ? rows.map(r => "- " + r.Formation + " :\n  " + lien(r)).join("\n\n")
     : k === "t" ? "•  " + t(x) : k === "li" ? "   –  " + t(x) : t(x)).join("\n\n");
 }
 
-function htmlMailFiche(rows, contactNom, lien) {
+function htmlBlocs(blocs, rows, lien) {
   const h = x => esc(x).replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, l, u) => `<a href="${u}">${l}</a>`).replace(/\n/g, "<br>");
   const out = [];
-  for (const [k, x] of blocsMailFiche(contactNom)) {
+  for (const [k, x] of blocs) {
     if (k === "li") { if (out.length && out[out.length - 1].startsWith("<ul")) out[out.length - 1] = out[out.length - 1].replace("</ul>", `<li>${h(x)}</li></ul>`); else out.push(`<ul style="list-style-type:'–  '"><li>${h(x)}</li></ul>`); }
     else if (k === "fiches") out.push(`<ul>${rows.map(r => `<li>${esc(r.Formation)} : <a href="${esc(lien(r))}">compléter la fiche de renseignement</a></li>`).join("")}</ul>`);
     else out.push(`<p>${k === "t" ? "•&nbsp; " : ""}${h(x)}</p>`);
@@ -1439,6 +1479,38 @@ async function enregistrerAdressesMail(validation, copie) {
   else await actions([["AddRecord", "Parametres", null, champs]]);
 }
 
+// Champs du circuit de validation, communs aux mails de fiche et de contrôle d'affichage
+function champsValidation(email) {
+  return `<label>Envoyer pour validation à <input id="m-valid" type="email" value="${esc(PARAM.Mail_validation || MAIL_VALIDATION)}"></label>
+    <label>En copie <small>(adresses séparées par des virgules, gardées pour les envois suivants)</small>
+      <input id="m-copie" value="${esc(listeAdresses(PARAM.Mail_copie).replace(/,/g, ", "))}" placeholder="prenom.nom@ac-bordeaux.fr, …"></label>
+    <label>Adresse de l'établissement <small>(destinataire après validation, gardée comme contact)</small>
+      <input id="m-email" type="email" value="${esc(email || "")}" placeholder="contact@etablissement.fr"></label>`;
+}
+// Ouvre le mail dans la messagerie, adressé pour validation (agents en copie), puis montre le mail mis en forme à copier.
+// Rend l'adresse de l'établissement saisie.
+async function ouvrirMailValidation(pop, titre, objet, corps, html) {
+  const el = document.getElementById("m-email"), adr = el ? el.value.trim() : "";
+  const valid = listeAdresses(document.getElementById("m-valid").value) || MAIL_VALIDATION, copie = listeAdresses(document.getElementById("m-copie").value);
+  try { await enregistrerAdressesMail(valid, copie); } catch (e) { /* adresses non enregistrées : le mail part quand même */ }
+  const a = document.createElement("a");
+  a.href = "mailto:" + valid.split(",").map(encodeURIComponent).join(",") + "?" + (copie ? "cc=" + copie.split(",").map(encodeURIComponent).join(",") + "&" : "") +
+    "subject=" + encodeURIComponent(objet) + "&body=" + encodeURIComponent(corps);
+  a.target = "_blank"; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
+  // le lien mailto ne transporte que du texte simple : le mail mis en forme (liens sur les mots) se copie ici et se colle dans le mail
+  pop.innerHTML = `<b>Mail préparé — ${esc(titre)}</b>
+    <p class="rien">Le mail s'est ouvert dans votre messagerie (pour validation à ${esc(valid)}${copie ? ", copie : " + esc(copie.replace(/,/g, ", ")) : ""}), avec les adresses des liens en clair. Pour avoir les liens cliquables sur les mots,
+      copiez le mail mis en forme, puis dans le mail sélectionnez tout le texte (Ctrl+A) et collez (Ctrl+V).
+      C'est aussi la solution si le mail est arrivé coupé.</p>
+    <div class="apercu-mail">${html}</div>
+    <div class="pop-btns"><button class="btn" id="m-copier">Copier le mail mis en forme</button><button class="btn gris" id="m-fermer">Fermer</button></div>`;
+  const cp = document.getElementById("m-copier"), fe = document.getElementById("m-fermer");
+  if (cp) cp.addEventListener("click", async () => { cp.textContent = (await copierMailRiche(html, corps)) ? "Copié ✓ — collez-le dans le mail" : "Copie impossible : sélectionnez l'aperçu et copiez-le"; });
+  if (fe) fe.addEventListener("click", fermerPop);
+  return adr;
+}
+
 function preparerMail(etab, idsChoisis, ancre) {
   const k = norm(etab);
   const candidats = ROWS.filter(r => norm(r.Etablissement) === k && !ficheDe(r) && !(r.Origine && !r.Mail_recu) && r.Publiee !== "Publiée" && !doublonDe(r).length && !estRefusee(r));
@@ -1457,44 +1529,23 @@ function preparerMail(etab, idsChoisis, ancre) {
   }
   pop.innerHTML = `<b>Envoyer la fiche de renseignement — ${esc(etab)}</b>
     <p class="rien">Le mail part d'abord pour validation interne ; il est transmis à l'établissement une fois validé.</p>
-    <label>Envoyer pour validation à <input id="m-valid" type="email" value="${esc(PARAM.Mail_validation || MAIL_VALIDATION)}"></label>
-    <label>En copie <small>(adresses séparées par des virgules, gardées pour les envois suivants)</small>
-      <input id="m-copie" value="${esc(listeAdresses(PARAM.Mail_copie).replace(/,/g, ", "))}" placeholder="prenom.nom@ac-bordeaux.fr, …"></label>
-    <label>Adresse de l'établissement <small>(destinataire après validation, gardée comme contact)</small>
-      <input id="m-email" type="email" value="${esc(email)}" placeholder="contact@etablissement.fr"></label>
+    ${champsValidation(email)}
     <div><span class="rien">Formations à inclure (une fiche par formation, déjà pré-remplie) :</span>
       ${candidats.map(r => `<label class="case"><input type="checkbox" value="${r.id}" ${choisis.has(r.id) ? "checked" : ""}> ${esc(r.Formation)}${r.Lien_envoye ? ` <span class="rien">(déjà envoyée le ${dateCourte(r.Lien_envoye)})</span>` : ""}</label>`).join("")}</div>
     <div class="pop-btns"><button class="btn" id="m-ok">✉ Préparer le mail</button><button class="btn gris" id="m-date">Déjà envoyé autrement : noter la date</button></div>
-    <p class="rien">Le mail s'ouvre dans votre messagerie, prêt à partir : relisez-le et cliquez « Envoyer ». L'étape « Lien envoyé » est cochée à aujourd'hui.</p>`;
+    <p class="rien">Le mail s'ouvre dans votre messagerie, prêt à partir : relisez-le et cliquez « Envoyer ». L'étape « Lien envoyé » est cochée à aujourd'hui ;
+      si le mail est transmis à l'établissement plus tard (après validation), cliquez sur la case pour corriger la date.</p>`;
   placer(pop, ancre);
   const ids = () => [...pop.querySelectorAll("input[type=checkbox]:checked")].map(x => Number(x.value));
   const ok = document.getElementById("m-ok"), dt = document.getElementById("m-date");
   if (dt) dt.addEventListener("click", async () => { const l = ids(); fermerPop(); if (l.length) await bulkMaj(l, { Lien_envoye: aujourdhui() }); });
   if (ok) ok.addEventListener("click", async () => {
-    const l = ids(), el = document.getElementById("m-email"), adr = el ? el.value.trim() : "";
+    const l = ids();
     if (!l.length) { alert("Cochez au moins une formation."); return; }
     const rows = l.map(id => ROWS.find(r => r.id === id));
     const lien = r => r.Lien_fiche || (PARAM.URL_formulaire || "") + "?Code=" + encodeURIComponent(r.Code || "");
-    const valid = listeAdresses(document.getElementById("m-valid").value) || MAIL_VALIDATION, copie = listeAdresses(document.getElementById("m-copie").value);
-    try { await enregistrerAdressesMail(valid, copie); } catch (e) { /* adresses non enregistrées : le mail part quand même */ }
     const objet = `Référencement Parcoursup en apprentissage - fiche de renseignement - ${etab}`;
-    const corps = texteMailFiche(rows, contactDe(etab).nom, lien);
-    const a = document.createElement("a");
-    a.href = "mailto:" + valid.split(",").map(encodeURIComponent).join(",") + "?" + (copie ? "cc=" + copie.split(",").map(encodeURIComponent).join(",") + "&" : "") +
-      "subject=" + encodeURIComponent(objet) + "&body=" + encodeURIComponent(corps);
-    a.target = "_blank"; a.rel = "noopener";
-    document.body.appendChild(a); a.click(); a.remove();
-    // le lien mailto ne transporte que du texte simple : le mail mis en forme (liens sur les mots) se copie ici et se colle dans le mail
-    const html = htmlMailFiche(rows, contactDe(etab).nom, lien);
-    pop.innerHTML = `<b>Mail préparé — ${esc(etab)}</b>
-      <p class="rien">Le mail s'est ouvert dans votre messagerie (pour validation à ${esc(valid)}${copie ? ", copie : " + esc(copie.replace(/,/g, ", ")) : ""}), avec les adresses des liens en clair. Pour avoir les liens cliquables sur les mots
-        (Carif-Oref, process, catalogue) : copiez le mail mis en forme, puis dans le mail sélectionnez tout le texte (Ctrl+A) et collez (Ctrl+V).
-        C'est aussi la solution si le mail est arrivé coupé.</p>
-      <div class="apercu-mail">${html}</div>
-      <div class="pop-btns"><button class="btn" id="m-copier">Copier le mail mis en forme</button><button class="btn gris" id="m-fermer">Fermer</button></div>`;
-    const cp = document.getElementById("m-copier"), fe = document.getElementById("m-fermer");
-    if (cp) cp.addEventListener("click", async () => { cp.textContent = (await copierMailRiche(html, corps)) ? "Copié ✓ — collez-le dans le mail" : "Copie impossible : sélectionnez l'aperçu et copiez-le"; });
-    if (fe) fe.addEventListener("click", fermerPop);
+    const adr = await ouvrirMailValidation(pop, etab, objet, texteMailFiche(rows, contactDe(etab).nom, lien), htmlMailFiche(rows, contactDe(etab).nom, lien));
     await bulkMaj(l, { Lien_envoye: aujourdhui(), ...(adr ? { Contact_email: adr } : {}) });
   });
 }
@@ -1565,7 +1616,7 @@ function voirFiche(id) {
         · <button class="btn-lien" id="fiche-rappro" title="Si la formation retrouvée n'est pas la bonne">changer la formation de l'export</button></p>
       ${(a => a.length ? `<p class="mention-export" title="${esc(conseilMemeExport(r, a))}">⚠ Aussi rattachée à : ${esc(a.map(decrireCourt).join(", "))}</p>` : "")(autresRattaches(c.Cle_ME, r.id))}`
       : `<p class="rien">${CATALOGUE.length ? `Formation non trouvée dans l'export : vérifier les codes (SIRET, UAI, RNCP, code diplôme) ou la déclaration au Carif-Oref.
-        <button class="btn-lien" id="fiche-rappro">Retrouver dans l'export</button>` : "Aucun export Carif-Oref importé."}</p>`}
+        <button class="btn-lien" id="fiche-rappro">Retrouver</button>` : "Aucun export Carif-Oref importé."}</p>`}
     <h3>Ma vérification</h3>
     <p class="rien">${c ? "UAI et RNCP sont cochés automatiquement à partir de l'export Carif-Oref ; cliquez ci-dessous seulement pour modifier." : "Formation non retrouvée dans l'export : vérification manuelle."}
       ${fi.UAI_lieu || fi.UAI_formateur ? `<button class="btn-lien" id="acce">Vérifier l'UAI ${esc(code(fi.UAI_lieu || fi.UAI_formateur))} dans ACCE ↗</button>` : ""}</p>

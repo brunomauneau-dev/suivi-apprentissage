@@ -89,7 +89,7 @@ function tableDemandes() {
       corps.push({ cells: [
         { content: txt(r.Formation || "(sans intitulé)") + (r.Lieu ? "\n" + txt(r.Lieu) : "") + mentionFermee(r), styles: { fontStyle: "bold" } },
         ...cases,
-        cel((f.publiable ? "Publiable — à publier" : f.cat_ === "saio" ? "À faire au SAIO" : f.next.titre) + "\n" + f.next.txt, etat),
+        cel((f.publiable ? "Publiable" : f.cat_ === "saio" ? "À faire au SAIO" : f.next.titre) + "\n" + f.next.txt, etat),
         cel(derniereNote(r)),
       ] });
     }
@@ -128,7 +128,7 @@ function tableOuvertes() {
       corps.push({ cells: [
         { content: txt(r.Formation || "") + (sous ? "\n" + txt(sous) : "") + mentionFermee(r), styles: { fontStyle: "bold" } },
         exp, dip, ses,
-        cel(lib + (f.cat_ === "nonpub" && f.next.txt ? "\n" + f.next.txt : ""), cls),
+        cel(lib + ((f.cat_ === "nonpub" || f.refus) && f.next.txt ? "\n" + f.next.txt : ""), cls),
         cel(derniereNote(r)),
       ] });
     }
@@ -161,7 +161,7 @@ function tableControle() {
     const quand = !fait ? (a && a.Date_controle ? "dernier : " + dateFr(a.Date_controle) : "jamais") : e.ancien ? "ancien tableau" : dateFr(a.Date_controle);
     corps.push({ cells: [
       { content: txt(r.Formation) + ([r.Lieu, r.Lien_site].filter(Boolean).length ? "\n" + txt([r.Lieu, r.Lien_site].filter(Boolean).join(" · ")) : "") + mentionFermee(r), styles: { fontStyle: "bold" } },
-      cel(LIB_ETAT[e.s] + (e.s === "ko" ? ` (${e.n} point${pl(e.n)})` : ""), etatCouleur[e.s]),
+      cel(LIB_ETAT[e.s] + (e.s === "ko" ? ` (${e.n} point${pl(e.n)})` : "") + (enLigne(r) ? "" : "\n(demande en cours)"), enLigne(r) || e.s !== "afaire" ? etatCouleur[e.s] : null),
       cel(quand), ...crit,
       cel(a && a.Mail_envoye_le ? dateFr(a.Mail_envoye_le) : ""),
       cel(fait && a.Commentaire ? a.Commentaire : ""),

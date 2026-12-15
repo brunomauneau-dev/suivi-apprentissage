@@ -68,21 +68,36 @@ Les propositions sont classées par indices concordants. Un organisme au nom pro
 « ECOLE THETA ») n'est proposé que si tout l'intitulé concorde, et jamais rapproché automatiquement. Dans l'écran par
 établissement, « comparer les propositions ▸ » déplie toutes les propositions d'une ligne avec leurs indices et un bouton « choisir ».
 
-## Publiable ou publiée
+## Lexique
 
-Même code couleur partout (écran et PDF) : vert à contour = publiable, vert plein = publiée. Nouvelles demandes : quand tous
-les contrôles sont bons, la ligne porte « Publiable » (il reste à publier au catalogue national), avec une tuile et un filtre
-« Publiables (à publier) » ; « Publiée » une fois la case Catalogue cochée. Formations déjà ouvertes : « Publiable · automatique »
-(publiées automatiquement si les informations sont à jour dans Rafael, Cap Métiers, pour l'année en cours) ; « Non publiable »
-indique ce qui est à mettre à jour dans Rafael.
+Mêmes mots partout (pastilles, tuiles, filtres, panneaux, PDF) :
+- **À faire au SAIO** : une action du SAIO est attendue (nouvelles demandes) ;
+- **En attente** : l'établissement doit agir (fiche à remplir, UAI / RNCP ou Carif-Oref à corriger) ;
+- **Publiable** : tous les contrôles sont bons. Nouvelle demande : il reste à publier au catalogue national.
+  Formation déjà ouverte : publiée automatiquement si les informations sont à jour dans Rafael (Cap Métiers) ;
+- **Publiée** : case Catalogue cochée ;
+- **Non publiable** : décision du SAIO, avec son motif (nouvelle demande ou formation déjà ouverte) ;
+- **Bloquée · Rafael** : formation déjà ouverte absente de l'export ou à mettre à jour dans Rafael (dates, diplôme) ;
+- **À retrouver** : formation déjà ouverte pas encore rapprochée de l'export ; le bouton est toujours « Retrouver ».
+
+Même code couleur partout : vert à contour = publiable, vert plein = publiée. L'année d'ouverture s'écrit toujours en année
+scolaire de campagne (« Ouverte en 2025-2026 sur Parcoursup »).
+
+## Nouvelle campagne (septembre)
+
+Une nouvelle demande publiée lors d'une campagne précédente (publiée avant le 1er septembre de la campagne en cours) passe
+d'elle-même dans « Formations déjà ouvertes » pour y être revérifiée avec l'export (mention « demande d'une campagne précédente »).
+C'est calculé à l'affichage : rien n'est modifié dans Grist.
 
 ## Décision « Non publiable »
 
-Après expertise, « Non publiable… » (prochaine action, ou case Catalogue) enregistre la décision avec un motif choisi dans une liste
+Après expertise, « Non publiable… » (prochaine action, case Catalogue, ou colonne Statut d'une formation déjà ouverte) enregistre la décision avec un motif choisi dans une liste
 et une précision libre (colonnes Suivi.Decision, Motif_decision, Decision_le, créées automatiquement). La demande sort des « à faire » :
 pastille « non publiable » dans l'en-tête, filtre « Non publiables », étapes neutres, plus d'envoi de fiche ni de contrôle d'affichage ;
 « annuler la décision » revient en arrière. Une demande ultérieure de la même formation (même établissement, intitulé correspondant)
 le rappelle : « ⚠ Jugée non publiable en 2026 : motif », aussi dans « + Nouvelle demande » et le module Thunderbird (1.7.2).
+Pour une formation déjà ouverte (fermeture ou retrait demandé, plus en apprentissage…), la décision prime sur la vérification
+de l'export. Une demande jugée non publiable n'est plus signalée « Fait l'objet d'une demande » sur la formation déjà ouverte.
 
 ## Lignes de l'export
 
@@ -101,6 +116,21 @@ fait avec cette version.
 établissement » ; il est transmis à l'établissement une fois validé (adresse gardée dans le contact de l'établissement). Les adresses de validation et de copie sont enregistrées dans la table
 Grist « Parametres » (colonnes Mail_validation et Mail_copie, créées automatiquement) depuis la fenêtre d'envoi :
 elles ne figurent pas dans le code, le dépôt étant public.
+« Lien envoyé » est coché à la préparation du mail ; si l'établissement le reçoit plus tard (après validation),
+un clic sur la case permet de corriger la date (le délai « fiche à remplir » part de cette date).
+Le mail du contrôle d'affichage (« ✉ Préparer le mail à l'établissement ») suit le même circuit (validation, copie)
+et porte la même signature du SRAIO.
+
+## Contrôle d'affichage
+
+« À contrôler » ne compte que les formations en ligne sur Parcoursup ou sur le point de l'être : déjà ouvertes, demandes
+publiées ou publiables. Les autres demandes restent contrôlables par anticipation (« demande en cours », point vide),
+sans compter. Les fermetures sont signalées sur l'établissement et sur la formation, comme dans les autres onglets.
+
+## Aller d'un onglet à l'autre
+
+« voir » (d'une demande vers la formation déjà ouverte, ou l'inverse) change d'onglet et pose la recherche ;
+« ← revenir à … » restaure l'onglet, le filtre et la recherche d'avant.
 
 ## Fermetures sur Parcoursup (vigilance)
 
