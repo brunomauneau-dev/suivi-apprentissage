@@ -60,6 +60,14 @@ organisme et du même type de diplôme sont aussi proposées. Les rapprochements
 différent, diplôme différent, même formation de l'export qu'une autre formation déjà ouverte) sont signalés « à revoir »,
 avec un filtre « Rapprochements à revoir » et la mention dans le PDF.
 
+## Publiable ou publiée
+
+Même code couleur partout (écran et PDF) : vert à contour = publiable, vert plein = publiée. Nouvelles demandes : quand tous
+les contrôles sont bons, la ligne porte « Publiable » (il reste à publier au catalogue national), avec une tuile et un filtre
+« Publiables (à publier) » ; « Publiée » une fois la case Catalogue cochée. Formations déjà ouvertes : « Publiable · automatique »
+(publiées automatiquement si les informations sont à jour dans Rafael, Cap Métiers, pour l'année en cours) ; « Non publiable »
+indique ce qui est à mettre à jour dans Rafael.
+
 ## Décision « Non publiable »
 
 Après expertise, « Non publiable… » (prochaine action, ou case Catalogue) enregistre la décision avec un motif choisi dans une liste

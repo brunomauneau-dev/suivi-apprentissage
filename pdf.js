@@ -30,8 +30,9 @@ function derniereNote(r) {
   return (n.Reprise || !n.Date ? "" : dateFr(n.Date) + " : ") + (t.length > 220 ? t.slice(0, 220) + "…" : t);
 }
 
-const COULEURS_PDF = { ok: [227, 244, 232], ko: [253, 232, 231], warn: [255, 241, 224], wait: [240, 240, 240] };
-const TEXTES_PDF = { ok: [24, 117, 60], ko: [206, 5, 0], warn: [179, 64, 0], wait: [102, 102, 102] };
+// okc = « publiable » (fond blanc, texte vert), ok = « publiée » (fond vert) : même code couleur qu'à l'écran
+const COULEURS_PDF = { ok: [227, 244, 232], okc: [255, 255, 255], ko: [253, 232, 231], warn: [255, 241, 224], wait: [240, 240, 240] };
+const TEXTES_PDF = { ok: [24, 117, 60], okc: [24, 117, 60], ko: [206, 5, 0], warn: [179, 64, 0], wait: [102, 102, 102] };
 // cellule colorée (fond + texte) selon l'état
 const cel = (content, etat, extra) => etat ? { content: txt(content), styles: { fillColor: COULEURS_PDF[etat], textColor: TEXTES_PDF[etat], ...extra } } : { content: txt(content), styles: extra || {} };
 
@@ -39,7 +40,7 @@ const cel = (content, etat, extra) => etat ? { content: txt(content), styles: { 
 function groupesAffiches() {
   const q = norm(recherche);
   const dansOnglet = f => !!f.historique === (onglet === "ouvertes");
-  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre || (filtre === "revoir" && f.historique && raisonsRevoir(f.r, f.cat).length > 0)) && (!q || correspondRecherche(g.nom, f.r, q));
+  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre || (filtre === "publiable" && f.publiable) || (filtre === "revoir" && f.historique && raisonsRevoir(f.r, f.cat).length > 0)) && (!q || correspondRecherche(g.nom, f.r, q));
   return construire(ROWS).map(g => ({ ...g, ferm: fermeturesDuGroupe(g), tot: g.formations.filter(dansOnglet).length,
     formations: g.formations.filter(f => dansOnglet(f) && garde(g, f))
       .sort((a, b) => ordreFormations(a, b)) }))
@@ -83,11 +84,11 @@ function tableDemandes() {
         if (i === prochaine) return cel(A_FAIRE[i], "warn", { halign: "center" });
         return cel("—", null, { halign: "center", textColor: [170, 170, 170] });
       });
-      const etat = { saio: "warn", attente: "wait", publie: "ok" }[f.cat_] || "wait";
+      const etat = f.publiable ? "okc" : { saio: "warn", attente: "wait", publie: "ok" }[f.cat_] || "wait";
       corps.push({ cells: [
         { content: txt(r.Formation || "(sans intitulé)") + (r.Lieu ? "\n" + txt(r.Lieu) : "") + mentionFermee(r), styles: { fontStyle: "bold" } },
         ...cases,
-        cel((f.cat_ === "saio" ? "À faire au SAIO" : f.next.titre) + "\n" + f.next.txt, etat),
+        cel((f.publiable ? "Publiable — à publier" : f.cat_ === "saio" ? "À faire au SAIO" : f.next.titre) + "\n" + f.next.txt, etat),
         cel(derniereNote(r)),
       ] });
     }
