@@ -269,7 +269,7 @@ function memeSite(r, c) {
 }
 // Type de diplôme repéré dans un intitulé (null si on ne sait pas)
 const TYPES_DIPLOME = [["Ingénieur", /ing[eé]nieur/i], ["BUT", /\bBUT\b|\bDUT\b|bachelor universitaire/i], ["Licence pro", /licence pro|\bLP\b/i],
-  ["Master", /\bmaster\b|\bMBA\b/i], ["Licence", /\blicence\b/i], ["BTS", /\bBTS\b|brevet de technicien sup/i], ["Titre pro", /titre pro|\bTP\b|titre professionnel/i],
+  ["Master", /\bmaster\b|\bMBA\b|mast[eè]re/i], ["Licence", /\blicence\b/i], ["BTS", /\bBTS\b|brevet de technicien sup/i], ["Titre pro", /titre pro|\bTP\b|titre professionnel/i],
   ["Bachelor", /bachelor/i], ["Bac pro", /bac pro|baccalaur[eé]at professionnel/i], ["CAP", /\bCAP\b|certificat d.aptitude/i],
   ["BP", /\bBP\b|brevet professionnel/i], ["Mention compl.", /mention compl/i], ["CQP", /\bCQP\b/i], ["Diplôme d'État", /dipl[oô]me d.[eé]tat|\bDE[AIJ]?\b/]];
 const typeDiplome = (...txt) => { const t = txt.filter(Boolean).join(" "); const x = TYPES_DIPLOME.find(([, re]) => re.test(t)); return x ? x[0] : null; };
@@ -313,16 +313,19 @@ function candidatsHistorique(r) {
   // si l'organisme existe sous son nom collé (« NOSCHOOL »), on s'en tient à lui (sinon « school » attraperait toutes les écoles)
   const colleTrouve = CATALOGUE.some(c => memeNomColle(r.Etablissement, c));
   for (const c of CATALOGUE) {
-    const se = colleTrouve ? (memeNomColle(r.Etablissement, c) ? 1 : 0) : part(etab, c._torg);
-    if (se < 0.5) continue;
     const sf = part(form, c._tform);
     if (sf < 0.5) continue;
+    // organisme au nom proche (« THETA FORMATION CONTINUE » pour « ECOLE THETA ») : seulement si tout l'intitulé y est,
+    // proposé en dessous et jamais rapproché automatiquement
+    const proche = colleTrouve && !memeNomColle(r.Etablissement, c) && sf >= 0.99 && part(etab, c._torg) >= 0.5;
+    const se = proche ? 0.5 : colleTrouve ? (memeNomColle(r.Etablissement, c) ? 1 : 0) : part(etab, c._torg);
+    if (se < 0.5) continue;
     const sl = precision.size ? part(precision, c._tlieu) : 0;
-    liste.push({ c, score: se + sf + sl + (c.Statut_catalogue === "Publiée" ? 0.1 : 0), sf });
+    liste.push({ c, score: se + sf + sl + (c.Statut_catalogue === "Publiée" ? 0.1 : 0), sf, proche });
   }
   liste.sort((a, b) => b.score - a.score);
-  // rapprochement automatique : seulement parmi les propositions du même site et du même type de diplôme
-  const ok = liste.filter(x => compatible(r, x.c));
+  // rapprochement automatique : seulement parmi les propositions du même site et du même type de diplôme, du même organisme
+  const ok = liste.filter(x => compatible(r, x.c) && !x.proche);
   const sur = ok.length > 0 && ok[0].sf >= 0.6 && (ok.length === 1 || ok[1].score < ok[0].score - 0.25);
   if (sur && ok[0] !== liste[0]) liste.splice(liste.indexOf(ok[0]), 1), liste.unshift(ok[0]);
   return { liste, sur };
@@ -976,6 +979,40 @@ function ouvrirEtape(bouton, id, i) {
 // Choix de la formation de l'export qui correspond à une formation historique
 // Formations de l'export proposées pour une formation du suivi, les plus probables d'abord (8 au plus) :
 // même organisme que la fiche (SIRET, UAI) puis même UAI / organisme que les formations sœurs déjà rapprochées, puis par le nom
+// Indices tirés de tout l'établissement : SIRET, UAI et codes RNCP des fiches reçues pour ses demandes,
+// et organismes de l'export déjà retrouvés pour ses autres formations (rattachement choisi ou retrouvé depuis une fiche)
+function indicesEtab(r) {
+  const k = norm(r.Etablissement), sirets = new Set(), uais = new Set(), rncps = new Set();
+  for (const x of ROWS) {
+    if (x.id === r.id || norm(x.Etablissement) !== k) continue;
+    const fi = ficheDe(x);
+    if (fi) {
+      const s_ = chiffres(fi.Siret); if (s_) sirets.add(s_.padStart(14, "0"));
+      [fi.UAI_lieu, fi.UAI_formateur, fi.UAI_gestionnaire].map(code).filter(Boolean).forEach(u => uais.add(u));
+      if (chiffres(fi.Code_RNCP)) rncps.add(chiffres(fi.Code_RNCP));
+    }
+    const ce = cleExportDe(x), c = ce && CATALOGUE.find(y => y.Cle_ME === ce);
+    if (c) { if (c._sf) sirets.add(c._sf); if (c._uai) uais.add(c._uai); }
+  }
+  return { sirets, uais, rncps };
+}
+const parIndicesEtab = (c, ie) => ie.sirets.has(c._sf) || ie.sirets.has(c._sg) || ie.uais.has(c._uai);
+
+// Indices d'une proposition, affichés en pastilles : ce qui concorde (✓), ce qui diffère (✗), ce qui ressemble (≈)
+function indices(r, c, ie) {
+  const out = [], q = jetonsIntitule(r), pi = part(q, c._tform), te = typeExport(c), si = memeSite(r, c), rok = rentreeOk(c);
+  if (te) out.push([memeType(r, c) === false ? "ko" : memeType(r, c) ? "ok" : "neutre", te]);
+  if (si !== null) out.push([si ? "ok" : "ko", c.Ville || "site"]);
+  if (q.size) out.push([pi >= 0.99 ? "ok" : pi >= 0.5 ? "moyen" : "ko", pi >= 0.99 ? "intitulé" : `intitulé ${Math.round(pi * q.size)}/${q.size} mots`]);
+  if (ie && parIndicesEtab(c, ie)) out.push(["ok", "organisme des fiches"]);
+  else if (!memeNomColle(r.Etablissement, c) && !colle(c.Formateur_RS || "").includes(colle(r.Etablissement || "")) && !colle(r.Etablissement || "").includes(colle(c.Formateur_RS || "") || "-")) out.push(["neutre", "autre organisme"]);
+  if (ie && c._rncp && ie.rncps.has(c._rncp)) out.push(["neutre", "même RNCP qu'une demande"]);   // information, pas une preuve
+  if (rok !== null) out.push([rok ? "ok" : "ko", rok ? "session " + rentreeCible() : "pas de session " + rentreeCible()]);
+  return out;
+}
+const pastillesIndices = l => l.map(([k, t]) => `<span class="ind ${k}">${k === "ok" ? "✓" : k === "ko" ? "✗" : k === "moyen" ? "≈" : "·"} ${esc(t)}</span>`).join("");
+const forceIndices = l => l.reduce((n, [k]) => n + (k === "ok" ? 2 : k === "moyen" ? 1 : k === "ko" ? -2 : 0), 0);
+
 function propositions(r) {
   if (!INDEX) indexer();
   let liste;
@@ -991,8 +1028,19 @@ function propositions(r) {
     const vus = new Set(parFiche.map(x => x.c.Cle_ME));
     liste = [...parFiche, ...liste.filter(x => !vus.has(x.c.Cle_ME))];
   }
+  // organisme identifié par les fiches de l'établissement (SIRET, UAI) : ses formations passent avant le reste
+  const ie = indicesEtab(r);
+  if (ie.sirets.size || ie.uais.size) {
+    const titre0 = jetonsIntitule(r);
+    const parFiches = CATALOGUE.filter(c => parIndicesEtab(c, ie) && !autresRattaches(c.Cle_ME, r.id).length)
+      .map(c => ({ c, score: 9 + part(titre0, c._tform) + (memeSite(r, c) ? 1 : 0) })).sort((a, b) => b.score - a.score);
+    const vus0 = new Set(parFiches.map(x => x.c.Cle_ME));
+    liste = [...parFiches, ...liste.filter(x => !vus0.has(x.c.Cle_ME))];
+  }
   // formations de l'export du même UAI / organisme que les autres formations déjà rapprochées de cet établissement
-  const voisins = ROWS.filter(x => x.id !== r.id && norm(x.Etablissement) === norm(r.Etablissement)).map(catalogueLie).filter(Boolean);
+  // (rattachement choisi, ou retrouvé depuis la fiche d'une demande)
+  const voisins = ROWS.filter(x => x.id !== r.id && norm(x.Etablissement) === norm(r.Etablissement))
+    .map(x => { const k = cleExportDe(x); return k ? CATALOGUE.find(c => c.Cle_ME === k) : null; }).filter(Boolean);
   if (voisins.length) {
     const pris = new Set(voisins.map(c => c.Cle_ME));
     const uais = new Set(voisins.map(c => c._uai).filter(Boolean)), orgs = new Set(voisins.map(c => norm(c.Formateur_RS)).filter(Boolean));
@@ -1012,7 +1060,9 @@ function propositions(r) {
     .map(c => ({ c, score: 5 + part(titre, c._tform) + (memeSite(r, c) ? 1 : 0) })).sort((a, b) => b.score - a.score);
   liste = [...liste, ...parOrganisme];
   // autre site ou autre type de diplôme : gardées en fin de liste (pour pouvoir corriger), jamais en tête
-  const ok = liste.filter(x => compatible(r, x.c)), ecartees = liste.filter(x => !compatible(r, x.c));
+  // ordre : par indices concordants (les pastilles affichées), à égalité dans l'ordre de calcul
+  const rang = new Map(liste.map((x, i) => [x, i])), force = new Map(liste.map(x => [x, forceIndices(indices(r, x.c, ie))]));
+  const ok = liste.filter(x => compatible(r, x.c)).sort((a, b) => force.get(b) - force.get(a) || rang.get(a) - rang.get(b)), ecartees = liste.filter(x => !compatible(r, x.c));
   return [...ok.slice(0, 8), ...ecartees.slice(0, 4)];
 }
 
@@ -1022,7 +1072,7 @@ const jetonsIntitule = r => jetons(String(r.Formation || "").replace(/\(([^)]*)\
 function plusProbable(r, liste) {
   const q = jetonsIntitule(r);
   if (!q.size) return null;
-  const complets = liste.filter(x => part(q, x.c._tform) >= 0.99 && compatible(r, x.c));
+  const complets = liste.filter(x => part(q, x.c._tform) >= 0.99 && compatible(r, x.c) && !x.proche);
   if (complets.length === 1) return complets[0].c;
   // plusieurs intitulés complets (sites différents) : le mieux classé s'il se détache (même UAI, même site)
   const tri = complets.filter(x => typeof x.score === "number").sort((a, b) => b.score - a.score);
@@ -1061,7 +1111,8 @@ function rapprocherEtab(cle) {
       <td><select data-choix-r="${r.id}"><option value="">— à voir plus tard${opts.length ? ` (${opts.length} proposition${opts.length > 1 ? "s" : ""})` : ""} —</option>
         ${optionsGroupees(r, opts, prob, choisi)}
         <option value="ABSENTE">Elle n'est pas dans l'export</option></select>
-        <div class="rien etat-choix"></div><button class="btn-lien" data-lignes-de="${r.id}" hidden>ligne de l'export ▸</button></td>
+        <div class="rien etat-choix"></div><button class="btn-lien" data-lignes-de="${r.id}" hidden>ligne de l'export ▸</button>
+        ${opts.length ? `<button class="btn-lien" data-comparer="${r.id}">comparer les propositions ▸</button>` : ""}</td>
       <td><button class="btn-lien" data-detail="${r.id}" title="Ouvrir la fenêtre Retrouver de cette formation">détail</button></td></tr>`;
   }).join("");
   const pop = nouvellePop("pop-fiche");
@@ -1095,6 +1146,26 @@ function rapprocherEtab(cle) {
   document.getElementById("pop-fermer").addEventListener("click", fer);
   document.getElementById("re-annuler").addEventListener("click", fer);
   pop.querySelectorAll("[data-detail]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); rapprocher(Number(b.dataset.detail)); }));
+  // comparer : les propositions d'une ligne, triées par indices concordants, avec un bouton « choisir »
+  const parId = new Map(calc.map(x => [x.f.r.id, x]));
+  pop.querySelectorAll("[data-comparer]").forEach(b => b.addEventListener("click", ev => {
+    ev.stopPropagation();
+    const tr = b.closest("tr"), suiv = tr.nextElementSibling;
+    if (suiv && suiv.classList.contains("comparaison")) { suiv.remove(); b.textContent = "comparer les propositions ▸"; return; }
+    const { f, liste, prob } = parId.get(Number(b.dataset.comparer)), r = f.r, ie = indicesEtab(r);
+    const cs = [...new Set([...(prob ? [prob] : []), ...liste.map(x => x.c)])].map(c => ({ c, ind: indices(r, c, ie) }))
+      .sort((a, c2) => forceIndices(c2.ind) - forceIndices(a.ind));
+    const z = document.createElement("tr"); z.className = "comparaison";
+    z.innerHTML = `<td colspan="3"><table class="comp comparer">${cs.map(({ c, ind }) => `<tr><td><b>${esc(String(c.Ville || "").toUpperCase())}</b> · ${surligner(c.Libelle_formation, jetonsIntitule(r))}
+      <div class="rien">${esc(c.Formateur_RS || "")} · ${esc(c.UAI_validee || "")}</div><div class="indices">${pastillesIndices(ind)}</div></td>
+      <td><button class="btn petit vert" data-prendre="${esc(c.Cle_ME)}">choisir</button></td></tr>`).join("")}</table></td>`;
+    tr.after(z); b.textContent = "comparer les propositions ▾";
+    z.querySelectorAll("[data-prendre]").forEach(x => x.addEventListener("click", e2 => {
+      e2.stopPropagation();
+      const sel = tr.querySelector("select"); sel.value = x.dataset.prendre; sel.dispatchEvent(new Event("change"));
+      z.remove(); b.textContent = "comparer les propositions ▸";
+    }));
+  }));
   pop.querySelectorAll("[data-lignes-de]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); if (b.dataset.lignes) basculerLignes(b); }));
   bv.addEventListener("click", async () => {
     const choix = selects.filter(x => x.value).map(x => ({ id: Number(x.dataset.choixR), cle: x.value }));
@@ -1128,11 +1199,12 @@ function rapprocher(id, recherche) {
   if (lie && !liste.some(x => x.c === lie)) liste = [...liste, { c: lie }];
   const probable = liste.length ? plusProbable(r, liste) : null;
   if (probable) liste = [{ c: probable }, ...liste.filter(x => x.c !== probable)];
-  const qIntitule = jetonsIntitule(r);
+  const qIntitule = jetonsIntitule(r), ieR = indicesEtab(r);
   const ligne = c => {
     const pb = problemesCarif(c);
     const ec = ecart(r, c);
     return `<tr class="${lie && lie.Cle_ME === c.Cle_ME ? "choisi" : ""}${c === probable ? " probable" : ""}${ec ? " ecartee" : ""}"><td>${c === probable ? '<span class="tag ok badge-probable">le plus probable</span> ' : ""}${ec ? `<span class="tag wait">${esc(ec)}</span> ` : ""}<span class="libelle-export">${surligner(c.Libelle_formation, qIntitule)}</span><div class="rien">${esc(c.Formateur_RS)}${c.Gestionnaire_RS && c.Gestionnaire_RS !== c.Formateur_RS ? " · gest. " + esc(c.Gestionnaire_RS) : ""}</div>
+      <div class="indices">${pastillesIndices(indices(r, c, ieR))}</div>
       <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button>
       ${(a => a.length ? `<div class="mention-export" title="${esc(conseilMemeExport(r, a))}">⚠ Aussi rattachée à : ${esc(a.map(decrireCourt).join(", "))}</div>` : "")(autresRattaches(c.Cle_ME, r.id))}</td>
       <td>${memeSite(r, c) === true ? `<b>${esc(c.Ville)}</b>` : esc(c.Ville)} ${esc(String(c.CP || "").slice(0, 2))}</td><td>${esc(c.UAI_validee)}</td><td>${esc(c.Statut_catalogue)}</td>
