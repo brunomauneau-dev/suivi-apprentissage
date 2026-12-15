@@ -60,6 +60,14 @@ organisme et du même type de diplôme sont aussi proposées. Les rapprochements
 différent, diplôme différent, même formation de l'export qu'une autre formation déjà ouverte) sont signalés « à revoir »,
 avec un filtre « Rapprochements à revoir » et la mention dans le PDF.
 
+## Décision « Non publiable »
+
+Après expertise, « Non publiable… » (prochaine action, ou case Catalogue) enregistre la décision avec un motif choisi dans une liste
+et une précision libre (colonnes Suivi.Decision, Motif_decision, Decision_le, créées automatiquement). La demande sort des « à faire » :
+pastille « non publiable » dans l'en-tête, filtre « Non publiables », étapes neutres, plus d'envoi de fiche ni de contrôle d'affichage ;
+« annuler la décision » revient en arrière. Une demande ultérieure de la même formation (même établissement, intitulé correspondant)
+le rappelle : « ⚠ Jugée non publiable en 2026 : motif », aussi dans « + Nouvelle demande » et le module Thunderbird (1.7.2).
+
 ## Lignes de l'export
 
 Dans la fenêtre « Retrouver dans l'export Carif-Oref », le lien « Lignes de l'export ▸ » sous chaque formation affiche

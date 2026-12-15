@@ -75,7 +75,7 @@ function tableDemandes() {
     const vig = ligneVigilance(g.ferm); if (vig) corps.push(vig);
     for (const f of g.formations) {
       n++;
-      const r = f.r, prochaine = f.verifie ? -1 : ETAPES.findIndex((et, i) => f.e[i].s !== "done");
+      const r = f.r, prochaine = f.verifie || f.refus ? -1 : ETAPES.findIndex((et, i) => f.e[i].s !== "done");
       const cases = ETAPES.map((et, i) => {
         const s = f.e[i].s;
         if (s === "done") return cel(f.e[i].t || "OK", "ok", { halign: "center" });

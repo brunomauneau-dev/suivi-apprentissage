@@ -84,6 +84,13 @@ function dejaOuverte(lignes, etab, formation) {
   return lignes.find(l => l.Origine && !l.Mail_recu && memeOrganisme(l.Etablissement, etab)
     && (t => part(q, t) === 1 && part(t, q) >= 0.5)(jetons(titreSansSite(l.Formation)))) || null;
 }
+// demande du même établissement déjà jugée non publiable, intitulé correspondant (même règle que l'outil)
+function dejaRefusee(lignes, etab, formation) {
+  const q = jetons(titreSansSite(formation));
+  if (!q.size) return null;
+  return lignes.find(l => l.Decision === "Non publiable" && memeOrganisme(l.Etablissement, etab)
+    && (t => part(q, t) === 1 && part(t, q) >= 0.5)(jetons(titreSansSite(l.Formation)))) || null;
+}
 function anneeOuverture(l) {
   if (l && l.Publiee_le) { const d = new Date(l.Publiee_le * 1000), a = d.getUTCFullYear() - (d.getUTCMonth() >= 8 ? 0 : 1); return `${a}-${a + 1}`; }
   const m = new Date(), cible = m.getMonth() >= 8 ? m.getFullYear() + 1 : m.getFullYear();
@@ -159,7 +166,9 @@ async function demarrer() {
     const ferm = fermetures.filter(x => memeOrganisme(x.Etablissement, nom));
     const camp = [...new Set(ferm.map(x => x.Campagne).filter(Boolean))].sort().reverse().join(", ");
     const vig = [ferm.length ? `⚠ ${ferm.length} formation${ferm.length > 1 ? "s" : ""} de cet organisme fermée${ferm.length > 1 ? "s" : ""} sur Parcoursup${camp ? " (campagne " + camp + ")" : ""} : vérifier avant d'ouvrir.` : "",
-      ...ouvertes.map(([f, l]) => `⚠ « ${f} » : déjà ouverte en ${anneeOuverture(l)}${l.g_ta_cod ? " (n° " + l.g_ta_cod + ")" : ""}. Elle sera signalée « à vérifier » dans le suivi.`)].filter(Boolean);
+      ...ouvertes.map(([f, l]) => `⚠ « ${f} » : déjà ouverte en ${anneeOuverture(l)}${l.g_ta_cod ? " (n° " + l.g_ta_cod + ")" : ""}. Elle sera signalée « à vérifier » dans le suivi.`),
+      ...fs.filter(f => !ex.has(norm(f))).map(f => [f, dejaRefusee(lignes, nom, f)]).filter(([, l]) => l)
+        .map(([f, l]) => `⚠ « ${f} » : jugée non publiable${l.Decision_le ? " en " + new Date(l.Decision_le * 1000).getUTCFullYear() : ""}${l.Motif_decision ? " (" + l.Motif_decision + ")" : ""}.`)].filter(Boolean);
     $("vigilance").innerHTML = vig.map(esc).join("<br>"); $("vigilance").hidden = !vig.length;
     $("ajouter").textContent = nouvelles > 1 ? `Ajouter ${nouvelles} formations au suivi` : nouvelles === 1 ? "Ajouter 1 formation au suivi" : "Ajouter au suivi";
     $("ajouter").disabled = !$("etab").value.trim() || nouvelles < 1;
