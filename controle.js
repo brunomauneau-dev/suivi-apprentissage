@@ -29,6 +29,10 @@ function debutCampagne() { return Date.UTC(rentreeCible() - 1, 8, 1) / 1000; }
 // (une demande vérifiée comme déjà ouverte est la même formation que la ligne « déjà ouverte » : contrôlée une seule fois)
 // (une demande jugée non publiable n'est pas contrôlée non plus)
 function perimetreControle() { return ROWS.filter(r => r.Formation && r.Deja_ouverte !== "OUI" && r.Decision !== "Non publiable"); }
+// En ligne sur Parcoursup (ou sur le point de l'être) : formation déjà ouverte, demande publiée ou publiable.
+// Seules celles-ci comptent dans « à contrôler » ; les demandes en cours d'instruction restent contrôlables par anticipation.
+function enLigne(r) { const f = ANALYSES.get(r.id); return estHistorique(r) || r.Publiee === "Publiée" || !!(f && f.publiable); }
+const aControlerE = (r, e) => ["afaire", "incomplet"].includes(e.s) && enLigne(r);
 // Regroupement par établissement : même clé que les autres onglets (« TALIS » et « Talis » ensemble)
 const cleEtabC = r => norm(r.Etablissement || "Sans établissement");
 function affDe(id) { return AFFICHAGE.find(a => Number(a.Formation) === id) || null; }
@@ -53,17 +57,17 @@ function etatControle(r) {
 const LIB_ETAT = { afaire: "à contrôler", ok: "conforme", surv: "à surveiller", ko: "non conforme", incomplet: "à compléter" };
 
 function kpisControle() {
-  const e = perimetreControle().map(etatControle);
+  const rs = perimetreControle(), e = rs.map(etatControle);
   const n = s => e.filter(x => x.s === s).length;
-  return tuile("afaire", "warn", n("afaire") + n("incomplet"), "à contrôler") + tuile("ko", "ko", n("ko"), "non conformes")
+  return tuile("afaire", "warn", rs.filter((r, i) => aControlerE(r, e[i])).length, "à contrôler") + tuile("ko", "ko", n("ko"), "non conformes")
     + tuile("surv", "", n("surv"), "à surveiller") + tuile("ok", "ok", n("ok"), "conformes");
 }
-function aControler() { return perimetreControle().filter(r => ["afaire", "incomplet"].includes(etatControle(r).s)).length; }
+function aControler() { return perimetreControle().filter(r => aControlerE(r, etatControle(r))).length; }
 
 function listeControle(q, filtre) {
   return perimetreControle()
     .map(r => ({ r, e: etatControle(r) }))
-    .filter(x => filtre === "tous" || (filtre === "afaire" ? ["afaire", "incomplet"].includes(x.e.s) : x.e.s === filtre))
+    .filter(x => filtre === "tous" || (filtre === "afaire" ? aControlerE(x.r, x.e) : x.e.s === filtre))
     .filter(x => !q || correspondRecherche(x.r.Etablissement, x.r, q))
     .sort((a, b) => cleEtabC(a.r).localeCompare(cleEtabC(b.r)) || String(a.r.Formation).localeCompare(String(b.r.Formation)));
 }
@@ -79,15 +83,19 @@ function htmlControle(q, filtre) {
   const sel = CTRL_SEL ? ROWS.find(r => r.id === CTRL_SEL) : null;
   const items = [...groupes].map(([cle, { nom, xs }]) => {
     const ouvert = CTRL_OUVERTS.has(cle) || !!q || (sel && cleEtabC(sel) === cle);
-    const c = s => xs.filter(x => x.e.s === s).length;
-    const resume = [c("afaire") + c("incomplet") ? `<span class="tag warn">${c("afaire") + c("incomplet")} à contrôler</span>` : "",
+    const c = s => xs.filter(x => x.e.s === s).length, ac = xs.filter(x => aControlerE(x.r, x.e)).length, enCours = xs.filter(x => !enLigne(x.r)).length;
+    const g = GROUPES.find(t => t.cle === cle), ferm = g && typeof fermeturesEtab === "function" ? fermeturesEtab(g) : [];
+    const resume = [ferm.length ? `<span class="tag ferm${ferm.some(f => f.raison === "cette formation") ? " ko" : ""}" title="Formations de cet organisme fermées sur Parcoursup${campagnes(ferm) ? " (campagne " + campagnes(ferm) + ")" : ""}">⚠ ${ferm.length} fermeture${ferm.length > 1 ? "s" : ""}</span>` : "",
+      ac ? `<span class="tag warn">${ac} à contrôler</span>` : "",
       c("ko") ? `<span class="tag ko">${c("ko")} non conforme${c("ko") > 1 ? "s" : ""}</span>` : "", c("surv") ? `<span class="tag wait">${c("surv")} à surveiller</span>` : "",
-      c("ok") ? `<span class="tag ok">${c("ok")} conforme${c("ok") > 1 ? "s" : ""}</span>` : ""].join("");
+      c("ok") ? `<span class="tag ok">${c("ok")} conforme${c("ok") > 1 ? "s" : ""}</span>` : "",
+      enCours ? `<span class="tag" title="Demandes pas encore publiables : contrôle possible par anticipation, sans compter dans « à contrôler »">+ ${enCours} demande${enCours > 1 ? "s" : ""} en cours</span>` : ""].join("");
     const forms = ouvert ? xs.map(({ r, e }) => {
       const info = e.s === "afaire" ? (e.a && e.a.Date_controle ? `dernier contrôle le ${dateLongue(e.a.Date_controle)}` : "jamais contrôlée")
         : `${e.ancien ? "contrôlée (ancien tableau)" : "contrôlée le " + dateLongue(e.a.Date_controle)} · ${LIB_ETAT[e.s]}${e.s === "ko" ? ` (${e.n} point${e.n > 1 ? "s" : ""})` : ""}${e.a.Mail_envoye_le ? ` · mail le ${dateLongue(e.a.Mail_envoye_le)}` : ""}`;
-      return `<button class="c-item${r.id === CTRL_SEL ? " sel" : ""}" data-ctrl="${r.id}"><span class="c-pt ${e.s}"></span>
-        <span><b>${esc(r.Formation)}</b><small>${esc(info)}</small></span></button>`;
+      const encours = !enLigne(r);
+      return `<button class="c-item${r.id === CTRL_SEL ? " sel" : ""}" data-ctrl="${r.id}"><span class="c-pt ${encours && e.s === "afaire" ? "encours" : e.s}"></span>
+        <span><b>${esc(r.Formation)}</b><small>${encours ? "demande en cours · " : ""}${esc(info)}</small>${noteFermeture(r)}</span></button>`;
     }).join("") : "";
     return `<div class="c-groupe${ouvert ? " open" : ""}"><button class="c-etab" data-ctrl-etab="${esc(cle)}"><span class="chev">${ouvert ? "▼" : "▶"}</span>
       <span><b>${esc(nom)}</b><small>${xs.length} formation${xs.length > 1 ? "s" : ""}</small></span><span class="c-tags">${resume}</span></button>${forms}</div>`;
@@ -118,7 +126,8 @@ function detailControle(liste) {
     ko: ["ko", `Non conforme (${v.n} point${v.n > 1 ? "s" : ""})`] }[v.s];
   const i = liste.findIndex(x => x.r.id === r.id), suivant = liste[i + 1] && cleEtabC(liste[i + 1].r) === cleEtabC(r) ? liste[i + 1] : null;
   return `<h2>${esc(r.Formation)}</h2>
-    <div class="c-sous">${esc(r.Etablissement || "")}${r.Lieu ? " · " + esc(r.Lieu) : ""}${r.g_ta_cod ? " · fiche Parcoursup n° " + esc(r.g_ta_cod) : ""}</div>
+    <div class="c-sous">${esc(r.Etablissement || "")}${r.Lieu ? " · " + esc(r.Lieu) : ""}${r.g_ta_cod ? " · fiche Parcoursup n° " + esc(r.g_ta_cod) : ""}${enLigne(r) ? "" : " · demande en cours (pas encore publiable)"}</div>
+    ${noteFermeture(r)}
     <div class="c-liens">
       ${b.Lien_site ? `<a class="btn" href="${esc(b.Lien_site)}" target="_blank" rel="noopener">Ouvrir le site de la formation ↗</a>` : ""}
       ${r.Lien_Parcoursup ? `<a class="btn gris" href="${esc(r.Lien_Parcoursup)}" target="_blank" rel="noopener">Ouvrir la fiche Parcoursup ↗</a>` : ""}
@@ -167,7 +176,7 @@ function brancherControle(zone) {
   if (com) com.addEventListener("input", lireChampsControle);
   if (site) site.addEventListener("input", lireChampsControle);
   const mail = document.getElementById("ctl-mail");
-  if (mail) mail.addEventListener("click", () => { lireChampsControle(); mailControle(); });
+  if (mail) mail.addEventListener("click", ev => { ev.stopPropagation(); lireChampsControle(); mailControle(mail); });
   const ok = document.getElementById("ctl-ok");
   if (ok) ok.addEventListener("click", async () => { lireChampsControle(); ok.disabled = true; ok.textContent = "Enregistrement…"; await enregistrerControle(); });
 }
@@ -205,9 +214,13 @@ async function enregistrerControle(avecMail) {
     if (DEMO) {
       if (a) Object.assign(a, champs); else AFFICHAGE.push({ id: AFFICHAGE.length + 1, Formation: r.id, ...champs });
       r.Lien_site = b.Lien_site;
+      if (b.Contact_email) r.Contact_email = b.Contact_email;
     } else {
       const acts = [a ? ["UpdateRecord", "Affichage", a.id, champs] : ["AddRecord", "Affichage", null, { Formation: r.id, ...champs }]];
-      if ((b.Lien_site || "") !== (r.Lien_site || "")) acts.push(["UpdateRecord", "Suivi", r.id, { Lien_site: b.Lien_site || null }]);
+      const suivi = {};
+      if ((b.Lien_site || "") !== (r.Lien_site || "")) suivi.Lien_site = b.Lien_site || null;
+      if (b.Contact_email && b.Contact_email !== r.Contact_email) suivi.Contact_email = b.Contact_email;
+      if (Object.keys(suivi).length) acts.push(["UpdateRecord", "Suivi", r.id, suivi]);
       await actions(acts);
     }
     CTRL_SEL = suivant; CTRL_BROUILLON = null;
@@ -219,31 +232,43 @@ async function enregistrerControle(avecMail) {
   }
 }
 
-function mailControle() {
-  const b = CTRL_BROUILLON, r = ROWS.find(x => x.id === b.id);
-  if (!r) return;
+// Mail à l'établissement : même circuit que le mail de fiche (validation interne, agents en copie) et même signature
+function blocsMailControle(r, b, contactNom) {
   const points = [];
   if (b.Mention_exclusivite_PS && b.Mention_exclusivite_PS !== "Oui") points.push(POINTS_MAIL.Mention_exclusivite_PS);
   if (b.Mention_hors_PS === "Oui") points.push(POINTS_MAIL.Mention_hors_PS);
   if (b.Pieces_non_necessaires === "Oui") points.push(POINTS_MAIL.Pieces_non_necessaires);
+  const site = /^https?:\/\/[^\s()\[\]]+$/.test(b.Lien_site || "") ? ` ([page de la formation](${b.Lien_site}))` : "";
+  return [
+    ["p", formuleAppel(contactNom)],
+    ["p", `Dans le cadre du suivi des formations en apprentissage proposées sur Parcoursup, nous avons consulté la page de la formation « ${r.Formation} » sur votre site${site}.`],
+    ["p", "Nous constatons les points suivants :"],
+    ...points.map(p => ["li", p]),
+    ...(b.Commentaire ? [["p", "Précision : " + b.Commentaire]] : []),
+    ["p", "Les admissions dans cette formation se font exclusivement via Parcoursup. Nous vous remercions de bien vouloir mettre votre site à jour et de nous en informer."],
+    ...SIGNATURE_SRAIO,
+  ];
+}
+
+function mailControle(ancre) {
+  const b = CTRL_BROUILLON, r = ROWS.find(x => x.id === b.id);
+  if (!r) return;
   const c = contactDe(r.Etablissement);
-  const objet = `Parcoursup - présentation de la formation ${r.Formation} sur votre site`;
-  const corps = `Bonjour,
-
-Dans le cadre du suivi des formations en apprentissage proposées sur Parcoursup, nous avons consulté la page de la formation « ${r.Formation} » sur votre site${b.Lien_site ? " (" + b.Lien_site + ")" : ""}.
-
-Nous constatons les points suivants :
-${points.map(p => "- " + p).join("\n")}
-${b.Commentaire ? "\nPrécision : " + b.Commentaire + "\n" : ""}
-Les admissions dans cette formation se font exclusivement via Parcoursup. Nous vous remercions de bien vouloir mettre votre site à jour et de nous en informer.
-
-Cordialement,
-SAIO - Académie de Bordeaux`;
-  const lien = document.createElement("a");
-  lien.href = `mailto:${encodeURIComponent(c.email || "")}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(corps)}`;
-  lien.target = "_blank"; lien.rel = "noopener";
-  document.body.appendChild(lien); lien.click(); lien.remove();
-  enregistrerControle(true);
+  const pop = nouvellePop("pop-large");
+  pop.innerHTML = `<b>Mail à l'établissement — ${esc(r.Etablissement || "")} · ${esc(r.Formation)}</b>
+    <p class="rien">Comme le mail de fiche, il part d'abord pour validation interne ; il est transmis à l'établissement une fois validé.</p>
+    ${champsValidation(c.email)}
+    <div class="pop-btns"><button class="btn" id="m-ok">✉ Préparer le mail</button><button class="btn gris" id="m-annul">Annuler</button></div>
+    <p class="rien">Le contrôle est enregistré avec la date d'envoi du mail.</p>`;
+  placer(pop, ancre || null);
+  document.getElementById("m-annul").addEventListener("click", fermerPop);
+  document.getElementById("m-ok").addEventListener("click", async () => {
+    const blocs = blocsMailControle(r, b, c.nom);
+    const objet = `Parcoursup - présentation de la formation ${r.Formation} sur votre site`;
+    const adr = await ouvrirMailValidation(pop, r.Etablissement || "", objet, texteBlocs(blocs, [], null), htmlBlocs(blocs, [], null));
+    if (adr) b.Contact_email = adr;
+    enregistrerControle(true);
+  });
 }
 
 // Adresses des sites issues du tableau initial (liens_sites.json, par n° Parcoursup) : reprises une fois si la colonne est vide
