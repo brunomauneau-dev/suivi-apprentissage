@@ -129,6 +129,9 @@ un téléphone ou une adresse ; un nouveau clic sur le bouton la remplace par ce
 Comme la fenêtre « + Nouvelle demande » de l'outil, il signale (version 1.7) les fermetures passées de l'organisme et les
 formations déjà ouvertes pour cet établissement, et n'ajoute pas une formation déjà suivie sous le même intitulé.
 Installation : Thunderbird → Modules et thèmes → roue dentée → « Installer un module depuis un fichier… » → le fichier .xpi.
+Règles communes : la comparaison des intitulés (mots ignorés, abréviations, « déjà ouverte », noms collés, année de campagne)
+est écrite une seule fois, dans `regles.js` à la racine, chargé par le widget et copié dans le module. Pour refaire le paquet
+après une modification : `thunderbird/construire.sh` (copie `regles.js` puis crée le .xpi ; version 1.7.3).
 
 ### REOSUP IUT : accusés de réception et référents (version 1.6.1)
 

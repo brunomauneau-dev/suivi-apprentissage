@@ -64,37 +64,13 @@ function etablissementConnu(lignes, mail, devine) {
 
 // Mêmes signalements que la fenêtre « + Nouvelle demande » de l'outil (mêmes règles que suivi.js et fermetures.js) :
 // formation déjà ouverte pour cet établissement (lignes « Origine » sans mail reçu) et fermetures passées sur Parcoursup.
-const MOTS_VIDES = new Set("de du des la le les et en a l d au aux pour par sur dans bts formation formations professionnelle professionnel services production agricole titre apprentissage alternance contrat bac specialite option campus diplome niveau ecole ecoles management commerce cfa site".split(" "));
-const sansAccents = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const ABREVIATIONS = { mco: "management commercial operationnel", ndrc: "negociation digitalisation relation client", gpme: "gestion pme",
-  pme: "petite moyenne entreprise", sam: "support action manageriale", gtla: "gestion transports logistique associee", cg: "comptabilite gestion",
-  sio: "services informatiques organisations", ci: "commerce international", ciel: "cybersecurite informatique reseaux electronique",
-  mhr: "management hotellerie restauration", esf: "economie sociale familiale", sp3s: "services prestations secteurs sanitaire social",
-  muc: "management unites commerciales", tp: "titre professionnel", crsa: "conception realisation systemes automatiques",
-  cira: "controle industriel regulation automatique", mspc: "maintenance systemes production connectes", pim: "professions immobilieres" };
-const developper = m => ABREVIATIONS[m] ? ABREVIATIONS[m].split(" ").flatMap(developper) : [m];
-const jetons = t => new Set(sansAccents(t).split(/[^a-z0-9]+/).flatMap(developper).filter(x => x.length > 2 && !MOTS_VIDES.has(x)));
-const colle = t => sansAccents(t).replace(/[^a-z0-9]+/g, "");
-const titreSansSite = t => String(t || "").replace(/\(([^)]*)\)\s*(- en apprentissage)?\s*$/i, "");
-const part = (a, b) => { if (!a.size) return 0; let n = 0; for (const x of a) if (b.has(x)) n++; return n / a.size; };
-const memeOrganisme = (a, b) => { const x = colle(a), y = colle(b); return x.length >= 4 && y.length >= 4 && (x.includes(y) || y.includes(x)); };
+// Mots, abréviations, noms collés, « déjà ouverte », année de campagne : regles.js (commun avec l'outil)
 function dejaOuverte(lignes, etab, formation) {
-  const q = jetons(titreSansSite(formation));
-  if (!q.size) return null;
-  return lignes.find(l => l.Origine && !l.Mail_recu && memeOrganisme(l.Etablissement, etab)
-    && (t => part(q, t) === 1 && part(t, q) >= 0.5)(jetons(titreSansSite(l.Formation)))) || null;
+  return lignes.find(l => l.Origine && !l.Mail_recu && memeOrganisme(l.Etablissement, etab) && memeIntitule(formation, l.Formation)) || null;
 }
 // demande du même établissement déjà jugée non publiable, intitulé correspondant (même règle que l'outil)
 function dejaRefusee(lignes, etab, formation) {
-  const q = jetons(titreSansSite(formation));
-  if (!q.size) return null;
-  return lignes.find(l => l.Decision === "Non publiable" && memeOrganisme(l.Etablissement, etab)
-    && (t => part(q, t) === 1 && part(t, q) >= 0.5)(jetons(titreSansSite(l.Formation)))) || null;
-}
-function anneeOuverture(l) {
-  if (l && l.Publiee_le) { const d = new Date(l.Publiee_le * 1000), a = d.getUTCFullYear() - (d.getUTCMonth() >= 8 ? 0 : 1); return `${a}-${a + 1}`; }
-  const m = new Date(), cible = m.getMonth() >= 8 ? m.getFullYear() + 1 : m.getFullYear();
-  return `${cible - 2}-${cible - 1}`;
+  return lignes.find(l => l.Decision === "Non publiable" && memeOrganisme(l.Etablissement, etab) && memeIntitule(formation, l.Formation)) || null;
 }
 
 async function demarrer() {
