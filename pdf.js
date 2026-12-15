@@ -39,7 +39,7 @@ const cel = (content, etat, extra) => etat ? { content: txt(content), styles: { 
 function groupesAffiches() {
   const q = norm(recherche);
   const dansOnglet = f => !!f.historique === (onglet === "ouvertes");
-  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre) && (!q || correspondRecherche(g.nom, f.r, q));
+  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre || (filtre === "revoir" && f.historique && raisonsRevoir(f.r, f.cat).length > 0)) && (!q || correspondRecherche(g.nom, f.r, q));
   return construire(ROWS).map(g => ({ ...g, ferm: fermeturesDuGroupe(g), tot: g.formations.filter(dansOnglet).length,
     formations: g.formations.filter(f => dansOnglet(f) && garde(g, f))
       .sort((a, b) => ordreFormations(a, b)) }))
@@ -114,7 +114,9 @@ function tableOuvertes() {
       else if (r.Cle_carif === "ABSENTE") exp = cel("absente de l'export", "ko");
       else if (!c) exp = cel("à retrouver", "warn");
       else {
-        exp = cel([c.Formateur_RS || c.Libelle_formation, c.Ville, c.UAI_validee].filter(Boolean).join(" · "));
+        const revoir = typeof raisonsRevoir === "function" ? raisonsRevoir(r, c) : [];
+        exp = revoir.length ? cel([c.Formateur_RS || c.Libelle_formation, c.Ville, c.UAI_validee].filter(Boolean).join(" · ") + "\nÀ revoir : " + revoir.join(" · "), "warn")
+          : cel([c.Formateur_RS || c.Libelle_formation, c.Ville, c.UAI_validee].filter(Boolean).join(" · "));
         dip = /archiv/i.test(c.Etat_diplome || "") ? cel("archivé", "ko") : c.Etat_diplome ? cel("valide", "ok") : cel("?");
         const d = debutsSessions(c), rok = rentreeOk(c), [a, b] = fenetreRentree(), bonne = d.find(x => x.t >= a && x.t <= b);
         ses = rok === false ? cel(d.length ? "non (dernière : " + d[d.length - 1].txt + ")" : "aucune pour " + cible, "ko")
