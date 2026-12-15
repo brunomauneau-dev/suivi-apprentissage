@@ -52,6 +52,13 @@ Dans la fenêtre « Retrouver dans l'export », la proposition dont l'intitulé 
 comprises partout où les intitulés sont comparés. Onglet « Formations déjà ouvertes » : « Rapprocher les N formations » sur un
 établissement ouvre un seul écran, une ligne par formation à retrouver, la proposition la plus probable présélectionnée (★) ;
 on corrige ce qui est faux, puis on valide tout d'un coup.
+Site et type de diplôme : quand le site de la formation (champ Lieu, ou précision finale de l'intitulé) cite une ville de l'export
+différente, ou que le type de diplôme diffère (BTS, titre pro, ingénieur, bachelor…), la proposition est écartée : fin de liste,
+jamais « le plus probable » ni rapprochée automatiquement. Les listes commencent par la ville et regroupent « même site »,
+« autres propositions » et « écartées ». Pour des intitulés très différents (écoles d'ingénieurs…), les formations du même
+organisme et du même type de diplôme sont aussi proposées. Les rapprochements déjà enregistrés qui posent question (site
+différent, diplôme différent, même formation de l'export qu'une autre formation déjà ouverte) sont signalés « à revoir »,
+avec un filtre « Rapprochements à revoir » et la mention dans le PDF.
 
 ## Lignes de l'export
 

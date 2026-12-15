@@ -210,6 +210,60 @@ function catalogueLie(r) {
 }
 
 // Formations de l'export qui peuvent correspondre, les plus probables d'abord ; sur = un seul candidat nettement en tête
+// ------------------------------------------------------------------ site et type de diplôme
+// Site de la formation suivie : champ Lieu, ou précision finale de l'intitulé (« … (AFTRAL Périgueux) »)
+const precisionSite = r => String(r.Lieu || "") + " " + ((String(r.Formation || "").match(/\(([^)]*)\)\s*(- en apprentissage)?\s*$/i) || [])[1] || "");
+// Villes de l'export (nom collé, 4 lettres au moins) : seules elles servent à reconnaître un site, pour ne pas prendre un nom de campus pour une ville
+let VILLES = { cat: null, n: 0, set: new Set() };
+function villesExport() {
+  if (VILLES.cat !== CATALOGUE || VILLES.n !== CATALOGUE.length)
+    VILLES = { cat: CATALOGUE, n: CATALOGUE.length, set: new Set(CATALOGUE.map(c => colle(c.Ville)).filter(v => v.length >= 4)) };
+  return VILLES.set;
+}
+// Villes citées par le site de la formation suivie (vide si on ne sait pas)
+const villesDuSite = r => { const t = colle(precisionSite(r)); return t ? [...villesExport()].filter(v => t.includes(v)) : []; };
+// Même site ? true / false, ou null si le site de la formation suivie n'est pas connu (« Bordeaux » et « Artigues-près-Bordeaux » vont ensemble)
+function memeSite(r, c) {
+  const vs = villesDuSite(r), v = colle(c.Ville);
+  if (!vs.length || !v) return null;
+  return vs.some(x => x === v || x.includes(v) || v.includes(x));
+}
+// Type de diplôme repéré dans un intitulé (null si on ne sait pas)
+const TYPES_DIPLOME = [["Ingénieur", /ing[eé]nieur/i], ["BUT", /\bBUT\b|\bDUT\b|bachelor universitaire/i], ["Licence pro", /licence pro|\bLP\b/i],
+  ["Master", /\bmaster\b|\bMBA\b/i], ["Licence", /\blicence\b/i], ["BTS", /\bBTS\b|brevet de technicien sup/i], ["Titre pro", /titre pro|\bTP\b|titre professionnel/i],
+  ["Bachelor", /bachelor/i], ["Bac pro", /bac pro|baccalaur[eé]at professionnel/i], ["CAP", /\bCAP\b|certificat d.aptitude/i],
+  ["BP", /\bBP\b|brevet professionnel/i], ["Mention compl.", /mention compl/i], ["CQP", /\bCQP\b/i], ["Diplôme d'État", /dipl[oô]me d.[eé]tat|\bDE[AIJ]?\b/]];
+const typeDiplome = (...txt) => { const t = txt.filter(Boolean).join(" "); const x = TYPES_DIPLOME.find(([, re]) => re.test(t)); return x ? x[0] : null; };
+const typeSuivi = r => typeDiplome(r.Formation);
+const typeExport = c => typeDiplome(c.Diplome, c.Libelle_formation);
+// Même type de diplôme ? true / false, ou null si l'un des deux n'est pas reconnu
+const memeType = (r, c) => { const a = typeSuivi(r), b = typeExport(c); return a && b ? a === b : null; };
+// Une proposition est écartée (fin de liste, jamais « le plus probable ») quand le site ou le type de diplôme diffère
+const compatible = (r, c) => memeSite(r, c) !== false && memeType(r, c) !== false;
+// Raisons de revoir un rapprochement enregistré : autre site, autre diplôme, même formation de l'export qu'une autre formation déjà ouverte
+function raisonsRevoir(r, c) {
+  if (!c) return [];
+  const out = [];
+  if (memeSite(r, c) === false) out.push(`site différent : ${villesDuSite(r).map(v => (CATALOGUE.find(x => colle(x.Ville) === v) || {}).Ville || v).join(", ")} ≠ ${c.Ville}`);
+  if (memeType(r, c) === false) out.push(`diplôme différent : ${typeSuivi(r)} ≠ ${typeExport(c)}`);
+  const autres = autresRattaches(c.Cle_ME, r.id).filter(estHistorique);
+  if (autres.length) out.push(`même formation de l'export que ${autres.map(x => x.g_ta_cod ? "le n° " + x.g_ta_cod : "« " + x.Formation + " »").join(", ")}`);
+  return out;
+}
+
+// Pourquoi une proposition est écartée (vide si compatible)
+const ecart = (r, c) => [memeSite(r, c) === false ? "autre site" : "", memeType(r, c) === false ? "autre diplôme" : ""].filter(Boolean).join(" · ");
+// Proposition dans une liste déroulante : la ville d'abord, pour distinguer les sites d'un même organisme
+const texteOption = (c, prob) => `${prob ? "★ " : ""}${String(c.Ville || "?").toUpperCase()} · ${c.Libelle_formation} · ${c.UAI_validee || ""}`;
+// Options regroupées : même site, autres propositions, écartées (autre site / autre diplôme)
+function optionsGroupees(r, cs, prob, choisi) {
+  const opt = c => `<option value="${esc(c.Cle_ME)}"${c === choisi ? " selected" : ""}>${esc(texteOption(c, c === prob))}${ecart(r, c) ? " — " + esc(ecart(r, c)) : ""}</option>`;
+  const groupes = [["Même site", cs.filter(c => compatible(r, c) && memeSite(r, c) === true)],
+    [villesDuSite(r).length ? "Autres propositions" : "Propositions", cs.filter(c => compatible(r, c) && memeSite(r, c) !== true)],
+    ["Écartées : autre site ou autre diplôme", cs.filter(c => !compatible(r, c))]].filter(([, l]) => l.length);
+  return groupes.map(([lib, l]) => `<optgroup label="${esc(lib)}">${l.map(opt).join("")}</optgroup>`).join("");
+}
+
 function candidatsHistorique(r) {
   if (!INDEX) indexer();
   const etab = jetons(r.Etablissement);
@@ -228,7 +282,10 @@ function candidatsHistorique(r) {
     liste.push({ c, score: se + sf + sl + (c.Statut_catalogue === "Publiée" ? 0.1 : 0), sf });
   }
   liste.sort((a, b) => b.score - a.score);
-  const sur = liste.length > 0 && liste[0].sf >= 0.6 && (liste.length === 1 || liste[1].score < liste[0].score - 0.25);
+  // rapprochement automatique : seulement parmi les propositions du même site et du même type de diplôme
+  const ok = liste.filter(x => compatible(r, x.c));
+  const sur = ok.length > 0 && ok[0].sf >= 0.6 && (ok.length === 1 || ok[1].score < ok[0].score - 0.25);
+  if (sur && ok[0] !== liste[0]) liste.splice(liste.indexOf(ok[0]), 1), liste.unshift(ok[0]);
   return { liste, sur };
 }
 
@@ -397,7 +454,7 @@ try { const o = localStorage.getItem("suivi-onglet"); onglet = ["ouvertes", "con
 const PASTILLE = { saio: ["warn", "À faire SAIO"], attente: ["wait", "En attente"], publie: ["ok", "Publiée"], parcoursup: ["ok", "Publiable"], nonpub: ["wait", "Non publiable"] };
 const CHIPS = {
   demandes: [["tous", "Tous"], ["saio", "À faire au SAIO"], ["attente", "En attente de l'établissement"], ["publie", "Publiées"]],
-  ouvertes: [["tous", "Tous"], ["parcoursup", "Publiables"], ["nonpub", "Non publiables"], ["saio", "À retrouver dans l'export"]],
+  ouvertes: [["tous", "Tous"], ["parcoursup", "Publiables"], ["nonpub", "Non publiables"], ["saio", "À retrouver dans l'export"], ["revoir", "Rapprochements à revoir"]],
   controle: [["afaire", "À contrôler"], ["ko", "Non conformes"], ["surv", "À surveiller"], ["ok", "Conformes"], ["tous", "Tous"]],
 };
 const ouverts = new Set();
@@ -474,7 +531,7 @@ function rendre() {
   }
   const q = norm(recherche);
   const tagF = g => tagFermetures(tousGroupes.find(t => t.cle === g.cle) || g);
-  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre) && (!q || correspondRecherche(g.nom, f.r, q));
+  const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre || (filtre === "revoir" && f.historique && raisonsRevoir(f.r, f.cat).length > 0)) && (!q || correspondRecherche(g.nom, f.r, q));
   let html;
   if (onglet === "controle") {
     html = htmlControle(q, filtre);
@@ -485,8 +542,8 @@ function rendre() {
       if (!fs.length) return "";
       // pastilles et nombre : seulement les formations affichées (filtre et recherche), « sur N » quand une partie est masquée
       const tot = g.formations.length, c = k => fs.filter(f => f.cat_ === k).length, pl = k => k > 1 ? "s" : "";
-      const ok = c("parcoursup"), np = c("nonpub"), ar = c("saio");
-      const tags = [ar ? `<span class="tag warn">${ar} à retrouver</span>` : "", np ? `<span class="tag wait">${np} non publiable${pl(np)}</span>` : "",
+      const ok = c("parcoursup"), np = c("nonpub"), ar = c("saio"), rv = fs.filter(f => raisonsRevoir(f.r, f.cat).length).length;
+      const tags = [rv ? `<span class="tag warn">${rv} à revoir</span>` : "", ar ? `<span class="tag warn">${ar} à retrouver</span>` : "", np ? `<span class="tag wait">${np} non publiable${pl(np)}</span>` : "",
         ok ? `<span class="tag ok">${ok} publiable${pl(ok)}</span>` : ""].join("");
       const ouvert = ouverts.has(g.cle) || !!q;
       return `<section class="etab${ouvert ? " open" : ""}" data-cle="${esc(g.cle)}">
@@ -664,6 +721,8 @@ function ligneOuverte(g, f) {
     ses = rok === false ? `${ko} ${d.length ? "dernière : " + d[d.length - 1].txt : "aucune pour " + rentreeCible()}` : rok ? `${ok} ${bonne ? bonne.txt : rentreeCible()}` : "?";
   }
   if (c) export_ += `<button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">ligne de l'export ▸</button>`;
+  const revoir = raisonsRevoir(r, c);
+  if (revoir.length) export_ += `<div class="mention-export" title="Rapprochement à revoir : cliquez sur la formation de l'export pour en choisir une autre">⚠ ${esc(revoir.join(" · "))}</div>`;
   const dem = demandesSur(r);
   const mentionDemande = dem.length ? `<div class="mention-demande" title="${esc(dem.map(x => x.Formation).join(" · "))}">🔁 Fait l'objet d'une demande en ${dem.map(x => x.Mail_recu ? new Date(x.Mail_recu * 1000).getUTCFullYear() : "").filter(Boolean).sort().pop() || new Date().getFullYear()}
     · <button class="btn-lien" data-voir-demande="${esc(r.Etablissement)}">voir la demande</button></div>` : "";
@@ -892,7 +951,16 @@ function propositions(r) {
     const vus = new Set(parVoisins.map(x => x.c.Cle_ME));
     liste = [...parVoisins, ...liste.filter(x => !vus.has(x.c.Cle_ME))];
   }
-  return liste.slice(0, 8);
+  // intitulés très différents de ceux de l'export (écoles d'ingénieurs…) : formations du même organisme et du même type de diplôme
+  const etab = jetons(r.Etablissement), colleTrouve = CATALOGUE.some(c => memeNomColle(r.Etablissement, c));
+  const memeOrg = c => colleTrouve ? memeNomColle(r.Etablissement, c) : part(etab, c._torg) >= 0.5;
+  const vus2 = new Set(liste.map(x => x.c.Cle_ME)), titre = jetonsIntitule(r);
+  const parOrganisme = CATALOGUE.filter(c => !vus2.has(c.Cle_ME) && memeOrg(c) && memeType(r, c) === true)
+    .map(c => ({ c, score: 5 + part(titre, c._tform) + (memeSite(r, c) ? 1 : 0) })).sort((a, b) => b.score - a.score);
+  liste = [...liste, ...parOrganisme];
+  // autre site ou autre type de diplôme : gardées en fin de liste (pour pouvoir corriger), jamais en tête
+  const ok = liste.filter(x => compatible(r, x.c)), ecartees = liste.filter(x => !compatible(r, x.c));
+  return [...ok.slice(0, 8), ...ecartees.slice(0, 4)];
 }
 
 // Mots utiles de l'intitulé (sans la précision de site finale)
@@ -901,7 +969,7 @@ const jetonsIntitule = r => jetons(String(r.Formation || "").replace(/\(([^)]*)\
 function plusProbable(r, liste) {
   const q = jetonsIntitule(r);
   if (!q.size) return null;
-  const complets = liste.filter(x => part(q, x.c._tform) >= 0.99);
+  const complets = liste.filter(x => part(q, x.c._tform) >= 0.99 && compatible(r, x.c));
   if (complets.length === 1) return complets[0].c;
   // plusieurs intitulés complets (sites différents) : le mieux classé s'il se détache (même UAI, même site)
   const tri = complets.filter(x => typeof x.score === "number").sort((a, b) => b.score - a.score);
@@ -938,7 +1006,7 @@ function rapprocherEtab(cle) {
     return `<tr><td><b>${esc(r.Formation)}</b><div class="rien">${[r.Lieu ? esc(r.Lieu) : "", num].filter(Boolean).join(" · ")}</div>
       ${ambigu ? `<span class="pastille-vig" title="La même proposition (★) sert aussi à une autre ligne : comparez le site et la fiche Parcoursup avant de choisir.">à départager</span>` : ""}</td>
       <td><select data-choix-r="${r.id}"><option value="">— à voir plus tard${opts.length ? ` (${opts.length} proposition${opts.length > 1 ? "s" : ""})` : ""} —</option>
-        ${opts.map(c => `<option value="${esc(c.Cle_ME)}"${c === choisi ? " selected" : ""}>${c === prob ? "★ " : ""}${esc(c.Libelle_formation)} — ${esc(c.Ville || "")} (${esc(c.UAI_validee || "")})</option>`).join("")}
+        ${optionsGroupees(r, opts, prob, choisi)}
         <option value="ABSENTE">Elle n'est pas dans l'export</option></select>
         <div class="rien etat-choix"></div><button class="btn-lien" data-lignes-de="${r.id}" hidden>ligne de l'export ▸</button></td>
       <td><button class="btn-lien" data-detail="${r.id}" title="Ouvrir la fenêtre Retrouver de cette formation">détail</button></td></tr>`;
@@ -1004,15 +1072,17 @@ function rapprocher(id, recherche) {
   } else {
     liste = propositions(r);
   }
+  if (lie && !liste.some(x => x.c === lie)) liste = [...liste, { c: lie }];
   const probable = liste.length ? plusProbable(r, liste) : null;
   if (probable) liste = [{ c: probable }, ...liste.filter(x => x.c !== probable)];
   const qIntitule = jetonsIntitule(r);
   const ligne = c => {
     const pb = problemesCarif(c);
-    return `<tr class="${lie && lie.Cle_ME === c.Cle_ME ? "choisi" : ""}${c === probable ? " probable" : ""}"><td>${c === probable ? '<span class="tag ok badge-probable">le plus probable</span> ' : ""}<span class="libelle-export">${surligner(c.Libelle_formation, qIntitule)}</span><div class="rien">${esc(c.Formateur_RS)}${c.Gestionnaire_RS && c.Gestionnaire_RS !== c.Formateur_RS ? " · gest. " + esc(c.Gestionnaire_RS) : ""}</div>
+    const ec = ecart(r, c);
+    return `<tr class="${lie && lie.Cle_ME === c.Cle_ME ? "choisi" : ""}${c === probable ? " probable" : ""}${ec ? " ecartee" : ""}"><td>${c === probable ? '<span class="tag ok badge-probable">le plus probable</span> ' : ""}${ec ? `<span class="tag wait">${esc(ec)}</span> ` : ""}<span class="libelle-export">${surligner(c.Libelle_formation, qIntitule)}</span><div class="rien">${esc(c.Formateur_RS)}${c.Gestionnaire_RS && c.Gestionnaire_RS !== c.Formateur_RS ? " · gest. " + esc(c.Gestionnaire_RS) : ""}</div>
       <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button>
       ${(a => a.length ? `<div class="mention-export" title="${esc(conseilMemeExport(r, a))}">⚠ Aussi rattachée à : ${esc(a.map(decrireCourt).join(", "))}</div>` : "")(autresRattaches(c.Cle_ME, r.id))}</td>
-      <td>${esc(c.Ville)} ${esc(String(c.CP || "").slice(0, 2))}</td><td>${esc(c.UAI_validee)}</td><td>${esc(c.Statut_catalogue)}</td>
+      <td>${memeSite(r, c) === true ? `<b>${esc(c.Ville)}</b>` : esc(c.Ville)} ${esc(String(c.CP || "").slice(0, 2))}</td><td>${esc(c.UAI_validee)}</td><td>${esc(c.Statut_catalogue)}</td>
       <td>${pb.length ? '<span class="ko">✗</span> ' + esc(pb.map(x => /archiv/.test(x) ? "diplôme archivé" : "pas de session à la rentrée").join(" · ")) + `<div class="rien">${esc(texteRentree(c))}</div>` : '<span class="ok">✓</span> publiable'}</td>
       <td><button class="btn petit vert" data-choix="${esc(c.Cle_ME)}">C'est celle-ci</button></td></tr>`;
   };
@@ -1020,7 +1090,8 @@ function rapprocher(id, recherche) {
   pop.innerHTML = `<div class="fiche-tete"><b>Retrouver dans l'export Carif-Oref — ${esc(r.Etablissement)} · ${esc(r.Formation)}</b><button class="btn gris petit" id="pop-fermer">Fermer</button></div>
     <p class="rien">${estHistorique(r) ? `Formation déjà ouverte sur Parcoursup${r.g_ta_cod ? ` (<a href="${esc(r.Lien_Parcoursup || "#")}" target="_blank" rel="noopener">fiche n° ${esc(r.g_ta_cod)}</a>)` : ""}`
       : "Formation non retrouvée automatiquement à partir de la fiche (SIRET, UAI, RNCP, code diplôme). Les formations du même organisme sont proposées en premier"} :
-      indiquez une fois pour toutes la formation de l'export qui lui correspond (même site). Elle sera ensuite contrôlée à chaque import.</p>
+      indiquez une fois pour toutes la formation de l'export qui lui correspond (même site). Elle sera ensuite contrôlée à chaque import.
+      ${(v => v.length ? `<b>Site de la formation : ${esc(v.map(x => (CATALOGUE.find(c => colle(c.Ville) === x) || {}).Ville || x).join(", "))}</b>` : "")(villesDuSite(r))}${typeSuivi(r) ? ` · <b>${esc(typeSuivi(r))}</b>` : ""}</p>
     ${lie ? `<p>Actuellement rapprochée de : <b>${esc(lie.Libelle_formation)}</b> — ${esc(lie.Formateur_RS)} (${esc(lie.Ville)}) <button class="btn-lien" data-lignes="${esc(lie.Cle_ME)}">Lignes de l'export ▸</button></p>` : ""}
     <div class="ligne-recherche"><input id="rappro-q" placeholder="Chercher dans l'export : organisme, ville, intitulé…" value="${esc(recherche || "")}">
       <button class="btn petit" id="rappro-chercher">Chercher</button></div>
