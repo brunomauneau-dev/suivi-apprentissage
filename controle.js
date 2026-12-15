@@ -85,7 +85,7 @@ function htmlControle(q, filtre) {
     const ouvert = CTRL_OUVERTS.has(cle) || !!q || (sel && cleEtabC(sel) === cle);
     const c = s => xs.filter(x => x.e.s === s).length, ac = xs.filter(x => aControlerE(x.r, x.e)).length, enCours = xs.filter(x => !enLigne(x.r)).length;
     const g = GROUPES.find(t => t.cle === cle), ferm = g && typeof fermeturesEtab === "function" ? fermeturesEtab(g) : [];
-    const resume = [ferm.length ? `<span class="tag ferm${ferm.some(f => f.raison === "cette formation") ? " ko" : ""}" title="Formations de cet organisme fermées sur Parcoursup${campagnes(ferm) ? " (campagne " + campagnes(ferm) + ")" : ""}">⚠ ${ferm.length} fermeture${ferm.length > 1 ? "s" : ""}</span>` : "",
+    const resume = [ferm.length ? `<span class="tag ferm${ferm.some(f => f.raison === "cette formation") ? " ko" : ""}" title="Formations de cet organisme fermées sur Parcoursup${campagnes(ferm) ? " (campagne " + campagnes(ferm) + ")" : ""}">${ico("alerte")} ${ferm.length} fermeture${ferm.length > 1 ? "s" : ""}</span>` : "",
       ac ? `<span class="tag warn">${ac} à contrôler</span>` : "",
       c("ko") ? `<span class="tag ko">${c("ko")} non conforme${c("ko") > 1 ? "s" : ""}</span>` : "", c("surv") ? `<span class="tag wait">${c("surv")} à surveiller</span>` : "",
       c("ok") ? `<span class="tag ok">${c("ok")} conforme${c("ok") > 1 ? "s" : ""}</span>` : "",
@@ -140,7 +140,7 @@ function detailControle(liste) {
         ${b.captures.map(x => `<img src="${x.url}" alt="capture">`).join("")}
         <small>${nbCaptures ? nbCaptures + " capture(s) déjà enregistrée(s) · " : ""}copiez une capture (Win+Maj+S) puis cliquez ici et collez (Ctrl+V)</small></div></div>
     <div class="c-actions"><span>Résultat : <b class="res ${res[0]}">${esc(res[1])}</b></span>
-      <span>${v.s === "ko" || v.s === "surv" ? `<button class="btn gris" id="ctl-mail">✉ Préparer le mail à l'établissement</button>` : ""}
+      <span>${v.s === "ko" || v.s === "surv" ? `<button class="btn gris" id="ctl-mail">${ico("mail")} Préparer le mail à l'établissement</button>` : ""}
         <button class="btn vert" id="ctl-ok" ${v.s === "incomplet" ? "disabled" : ""}>Enregistrer${suivant ? " et formation suivante →" : ""}</button></span></div>`;
 }
 
@@ -258,7 +258,7 @@ function mailControle(ancre) {
   pop.innerHTML = `<b>Mail à l'établissement — ${esc(r.Etablissement || "")} · ${esc(r.Formation)}</b>
     <p class="rien">Comme le mail de fiche, il part d'abord pour validation interne ; il est transmis à l'établissement une fois validé.</p>
     ${champsValidation(c.email)}
-    <div class="pop-btns"><button class="btn" id="m-ok">✉ Préparer le mail</button><button class="btn gris" id="m-annul">Annuler</button></div>
+    <div class="pop-btns"><button class="btn" id="m-ok">${ico("mail")} Préparer le mail</button><button class="btn gris" id="m-annul">Annuler</button></div>
     <p class="rien">Le contrôle est enregistré avec la date d'envoi du mail.</p>`;
   placer(pop, ancre || null);
   document.getElementById("m-annul").addEventListener("click", fermerPop);

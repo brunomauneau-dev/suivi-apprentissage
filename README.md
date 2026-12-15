@@ -83,6 +83,17 @@ Mêmes mots partout (pastilles, tuiles, filtres, panneaux, PDF) :
 Même code couleur partout : vert à contour = publiable, vert plein = publiée. L'année d'ouverture s'écrit toujours en année
 scolaire de campagne (« Ouverte en 2025-2026 sur Parcoursup »).
 
+## Écran
+
+- Chiffres clés sous les onglets ; « + Nouvelle demande », « Fermetures » et « PDF » dans l'en-tête ; légende des couleurs sous les filtres.
+- Nouvelles demandes : une frise de 7 points par formation (vert fait, orange en cours, rouge à corriger, gris à venir ; un clic ouvre
+  l'étape) et l'étape en cours en toutes lettres ; un seul bouton principal dans « Prochaine action », le reste dans le menu « ⋯ » de la ligne.
+- Panneaux « En attente » et « À faire au SAIO » repliables (mémorisé) ; un établissement avec quelque chose à faire s'ouvre de lui-même.
+- Fenêtres au centre sur fond assombri, fermées par leur bouton, ✕ ou Échap (un clic à côté ne fait plus perdre une saisie) ;
+  questions (renommer, supprimer, campagne des fermetures) dans des fenêtres de l'outil (`ui.js`), pictogrammes dessinés.
+- « Retrouver » : une carte par proposition, indices d'abord, « C'est celle-ci » à droite.
+- Largeur réduite (Grist avec le panneau latéral ouvert) : mise en page compacte automatique.
+
 ## Nouvelle campagne (septembre)
 
 Une nouvelle demande publiée lors d'une campagne précédente (publiée avant le 1er septembre de la campagne en cours) passe

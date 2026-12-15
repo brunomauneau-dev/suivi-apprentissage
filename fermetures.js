@@ -47,7 +47,7 @@ function lireFermetures(e, campagne) {
 async function importerFermetures(e, info) {
   let campagne = "";
   if (e.cCamp < 0) {
-    const rep = prompt("Campagne Parcoursup de ces fermetures (année) :", String(rentreeCible() - 1));
+    const rep = await demander("Campagne Parcoursup de ces fermetures (année)", String(rentreeCible() - 1));
     if (rep === null) { info("Import des fermetures annulé."); return false; }
     campagne = rep.trim();
   }
@@ -110,7 +110,7 @@ function avertissementFermetures(nom) {
   if (!fs.length) return "";
   const camp = campagnes(fs), court = t => (t = String(t || "")).length > 60 ? t.slice(0, 57).trim() + "…" : t;
   const titres = fs.slice(0, 2).map(f => court(f.x.Formation)).join(" · ") + (fs.length > 2 ? " · …" : "");
-  return `⚠ ${fs.length} formation${fs.length > 1 ? "s" : ""} de cet organisme fermée${fs.length > 1 ? "s" : ""} sur Parcoursup${camp ? " (campagne " + camp + ")" : ""} : ${titres}`;
+  return `${fs.length} formation${fs.length > 1 ? "s" : ""} de cet organisme fermée${fs.length > 1 ? "s" : ""} sur Parcoursup${camp ? " (campagne " + camp + ")" : ""} : ${titres}`;
 }
 
 // Pour un groupe d'établissement de la liste : nom, UAI des fiches et des formations de l'export rapprochées, n° Parcoursup
@@ -126,14 +126,14 @@ function tagFermetures(g) {
   const fs = fermeturesEtab(g);
   if (!fs.length) return "";
   const meme = fs.some(f => f.raison === "cette formation");
-  return `<button class="tag ferm${meme ? " ko" : ""}" data-fermetures="${esc(g.cle)}" title="Formations de cet organisme fermées sur Parcoursup${campagnes(fs) ? " (campagne " + campagnes(fs) + ")" : ""} : à surveiller avant toute ouverture">⚠ ${fs.length} fermeture${fs.length > 1 ? "s" : ""}</button>`;
+  return `<button class="tag ferm${meme ? " ko" : ""}" data-fermetures="${esc(g.cle)}" title="Formations de cet organisme fermées sur Parcoursup${campagnes(fs) ? " (campagne " + campagnes(fs) + ")" : ""} : à surveiller avant toute ouverture">${ico("alerte")} ${fs.length} fermeture${fs.length > 1 ? "s" : ""}</button>`;
 }
 
 // Mention sur la ligne d'une formation dont le n° Parcoursup est dans la liste des fermetures
 function noteFermeture(r) {
   if (!r.g_ta_cod || !FERMETURES.length) return "";
   const x = FERMETURES.find(y => String(y.Code_formation || "").trim() === String(r.g_ta_cod).trim());
-  return x ? `<div class="ferm-ligne">⚠ Fermée sur Parcoursup${x.Campagne ? " en " + esc(x.Campagne) : ""}${x.Remarque ? " : " + esc(x.Remarque) : ""}</div>` : "";
+  return x ? `<div class="ferm-ligne">${ico("alerte")} Fermée sur Parcoursup${x.Campagne ? " en " + esc(x.Campagne) : ""}${x.Remarque ? " : " + esc(x.Remarque) : ""}</div>` : "";
 }
 
 function tableFermetures(liste, avecRaison) {
@@ -161,7 +161,7 @@ function ouvrirToutesFermetures(ancre) {
   const pop = nouvellePop("pop-fiche");
   const parEtab = [...FERMETURES].sort((a, b) => String(a.Etablissement).localeCompare(String(b.Etablissement)));
   pop.innerHTML = `<div class="fiche-tete"><b>Formations fermées sur Parcoursup (${FERMETURES.length})</b><button class="btn gris petit" id="pop-fermer">Fermer</button></div>
-    <p class="rien">Les établissements concernés (même UAI ou même nom d'organisme) sont signalés par « ⚠ fermeture » dans la liste et dans leurs fiches.
+    <p class="rien">Les établissements concernés (même UAI ou même nom d'organisme) sont signalés par « fermeture » dans la liste et dans leurs fiches.
       Importez le fichier Excel des fermetures (colonnes UAI, Etablissement, formation, code formation) : seules les lignes nouvelles sont ajoutées.
       La liste se complète aussi à la main dans la table « Fermetures » du document.</p>
     <div class="pop-btns"><button class="btn petit" id="ferm-importer">Importer le fichier des fermetures</button></div>
