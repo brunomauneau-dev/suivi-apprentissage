@@ -202,6 +202,45 @@ function conseilMemeExport(r, autres) {
     : "Deux sites ? Une seule figure dans l'export : gardez-la pour la bonne ligne, et l'autre est « Elle n'est pas dans l'export ». Même formation publiée deux fois sur Parcoursup ? Vous pouvez garder les deux.");
 }
 
+// ------------------------------------------------------------------ décision « Non publiable »
+// Après expertise, le SAIO peut juger une demande non publiable (Suivi.Decision, Motif_decision, Decision_le) :
+// elle sort des « à faire », et une demande ultérieure de la même formation le rappelle.
+const MOTIFS_REFUS = ["Titre ou diplôme de niveau 3 (hors Parcoursup)", "Pas en apprentissage (contrat de professionnalisation, formation continue…)",
+  "Pas de session à la rentrée visée", "Recrutement hors Parcoursup maintenu", "Organisme non éligible (Qualiopi, UAI…)", "Autre motif"];
+const estRefusee = r => r.Decision === "Non publiable";
+const dateCourteLongue = t => t ? new Date(t * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC" }) : "";
+// Demandes du même établissement déjà jugées non publiables, dont l'intitulé correspond (même règle que « déjà ouverte »)
+function refuseesAvant(r) {
+  if (estRefusee(r) || estHistorique(r)) return [];
+  const e = colle(r.Etablissement), q = jetons(titreSansSite(r.Formation));
+  if (e.length < 4 || !q.size) return [];
+  return ROWS.filter(x => x.id !== r.id && estRefusee(x) && (c => c.length >= 4 && (c.includes(e) || e.includes(c)))(colle(x.Etablissement))
+    && (t => part(q, t) === 1 && part(t, q) >= 0.5)(jetons(titreSansSite(x.Formation))));
+}
+function noteRefusAvant(r) {
+  const x = refuseesAvant(r)[0];
+  return x ? `<div class="mention-export" title="${esc(x.Formation)}">⚠ Jugée non publiable${x.Decision_le ? " en " + new Date(x.Decision_le * 1000).getUTCFullYear() : ""}${x.Motif_decision ? " : " + esc(x.Motif_decision) : ""}</div>` : "";
+}
+// Fenêtre de décision : motif choisi dans la liste, précision libre
+function jugerNonPubliable(id, ancre) {
+  const r = ROWS.find(x => x.id === id);
+  if (!r) return;
+  const pop = nouvellePop("pop-large");
+  pop.innerHTML = `<b>Non publiable — ${esc(r.Formation || "")}</b>
+    <p class="rien">La formation sort des « à faire ». La décision reste visible et peut être annulée.</p>
+    <div>${MOTIFS_REFUS.map((m, i) => `<label class="case"><input type="radio" name="motif" value="${esc(m)}"${i === 0 ? " checked" : ""}> ${esc(m)}</label>`).join("")}</div>
+    <label>Précision <small>(facultatif)</small><input id="refus-precision" placeholder="Ex. titre pro de niveau 3"></label>
+    <div class="pop-btns"><button class="btn rouge" id="refus-ok">Enregistrer : non publiable</button><button class="btn gris" id="refus-annul">Annuler</button></div>`;
+  placer(pop, ancre || null);
+  document.getElementById("refus-annul").addEventListener("click", fermerPop);
+  document.getElementById("refus-ok").addEventListener("click", async () => {
+    const m = (pop.querySelector("input[name=motif]:checked") || {}).value || "", pr = document.getElementById("refus-precision").value.trim();
+    const motif = m === "Autre motif" ? (pr || "Autre motif") : m + (pr ? " : " + pr : "");
+    fermerPop();
+    await maj(id, { Decision: "Non publiable", Motif_decision: motif, Decision_le: aujourdhui() });
+  });
+}
+
 const doublonDe = r => r.Deja_ouverte === "NON" || r.Publiee === "Publiée" || estHistorique(r) ? [] : dejaOuvertes(r.Etablissement, r.Formation);
 
 function catalogueLie(r) {
@@ -375,6 +414,8 @@ function analyser(r, maintenant) {
   }
   // formations déjà ouvertes rattachées à la même formation de l'export que cette demande
   const memeExport = cat && r.Publiee !== "Publiée" ? autresRattaches(cat.Cle_ME, r.id).filter(estHistorique) : [];
+  if (estRefusee(r)) return { ...base, refus: true, cat_: "refus", next: { cls: "wait", titre: "Non publiable",
+    txt: (r.Motif_decision || "décision du SAIO") + (r.Decision_le ? " (" + dateCourteLongue(r.Decision_le) + ")" : "") } };
   if (r.Deja_ouverte === "OUI") {
     const parTitre = doublonDe(r), doublon = parTitre.length ? parTitre : memeExport, h = doublon[0];
     return { ...base, doublon, verifie: true, cat_: "doublon", next: { cls: "wait", titre: "Déjà ouverte, vérifiée",
@@ -453,7 +494,7 @@ let onglet = "demandes";
 try { const o = localStorage.getItem("suivi-onglet"); onglet = ["ouvertes", "controle"].includes(o) ? o : "demandes"; } catch (e) { /* stockage indisponible */ }
 const PASTILLE = { saio: ["warn", "À faire SAIO"], attente: ["wait", "En attente"], publie: ["ok", "Publiée"], parcoursup: ["ok", "Publiable"], nonpub: ["wait", "Non publiable"] };
 const CHIPS = {
-  demandes: [["tous", "Tous"], ["saio", "À faire au SAIO"], ["attente", "En attente de l'établissement"], ["publie", "Publiées"]],
+  demandes: [["tous", "Tous"], ["saio", "À faire au SAIO"], ["attente", "En attente de l'établissement"], ["publie", "Publiées"], ["refus", "Non publiables"]],
   ouvertes: [["tous", "Tous"], ["parcoursup", "Publiables"], ["nonpub", "Non publiables"], ["saio", "À retrouver dans l'export"], ["revoir", "Rapprochements à revoir"]],
   controle: [["afaire", "À contrôler"], ["ko", "Non conformes"], ["surv", "À surveiller"], ["ok", "Conformes"], ["tous", "Tous"]],
 };
@@ -562,14 +603,14 @@ function rendre() {
       if (!fs.length) return "";
       // pastilles et nombre : seulement les formations affichées (filtre et recherche), « sur N » quand une partie est masquée
       const tot = toutesG.length, c = k => fs.filter(f => f.cat_ === k).length;
-      const sai = c("saio"), att = c("attente"), fin = c("publie"), dbl = c("doublon");
+      const sai = c("saio"), att = c("attente"), fin = c("publie"), dbl = c("doublon"), ref = c("refus");
       const pl = k => k > 1 ? "s" : "";
       const tags = [sai ? `<span class="tag warn">${sai} à faire SAIO</span>` : "",
         att ? `<span class="tag wait">${att} en attente</span>` : "", fin ? `<span class="tag ok">${fin} publiée${pl(fin)}</span>` : "",
-        dbl ? `<span class="tag wait">${dbl} déjà ouverte${pl(dbl)}</span>` : ""].join("");
+        dbl ? `<span class="tag wait">${dbl} déjà ouverte${pl(dbl)}</span>` : "", ref ? `<span class="tag wait">${ref} non publiable${pl(ref)}</span>` : ""].join("");
       const ouvert = ouverts.has(g.cle) || !!q;
-      const aEnvoyer = toutesG.filter(f => !f.r.Lien_envoye && !f.fiche && f.cat_ !== "publie" && !f.doublon).length;
-      const aRenvoyer = toutesG.filter(f => !f.fiche && f.cat_ !== "publie" && !f.doublon).length;
+      const aEnvoyer = toutesG.filter(f => !f.r.Lien_envoye && !f.fiche && f.cat_ !== "publie" && !f.doublon && !f.refus).length;
+      const aRenvoyer = toutesG.filter(f => !f.fiche && f.cat_ !== "publie" && !f.doublon && !f.refus).length;
       return `<section class="etab${ouvert ? " open" : ""}" data-cle="${esc(g.cle)}">
         <div class="etab-head ligne"><span class="chev">▶</span>
           <div class="etab-name"><b>${esc(g.nom)}</b><span class="meta">${nbFormations(fs.length, tot)}</span><span class="contact">${contactHtml(contactDe(g.nom), "")}</span></div>
@@ -670,7 +711,7 @@ function pastille(f) {
 const A_FAIRE = ["à saisir", "à envoyer", "attendue", "à vérifier", "à vérifier", "à vérifier", "à publier"];
 function ligneFormation(f) {
   const r = f.r;
-  const prochaine = f.verifie ? -1 : ETAPES.findIndex((et, i) => f.e[i].s !== "done");   // vérifiée : plus d'étape à suivre
+  const prochaine = f.verifie || f.refus ? -1 : ETAPES.findIndex((et, i) => f.e[i].s !== "done");   // vérifiée : plus d'étape à suivre
   const cases = ETAPES.map((et, i) => {
     const st = f.e[i].s;
     let cls = "todo", txt = "—";
@@ -685,10 +726,12 @@ function ligneFormation(f) {
   const couleur = { saio: "warn", attente: "wait", publie: "ok" }[f.cat_] || "wait";
   const titre = f.cat_ === "saio" ? "À faire au SAIO" : f.next.titre;
   const boutons = [f.fiche ? `<button class="btn petit" data-fiche="${r.id}">Voir la fiche</button>` : "",
+    f.refus ? `<button class="btn-lien gris" data-annuler-refus="${r.id}">annuler la décision</button>`
+      : f.cat_ !== "publie" ? `<button class="btn-lien" data-refus="${r.id}" title="Après expertise : la formation ne peut pas être publiée">Non publiable…</button>` : "",
     f.rappro ? `<button class="btn petit" data-rappro="${r.id}">Retrouver dans l'export</button>` : "",
     f.doublon && f.doublon.length && !f.verifie ? `<button class="btn petit vert" data-verifie="${r.id}" title="C'est bien la formation déjà ouverte : la demande sort des « à faire »">✓ Vérifiée</button>` : ""].join(" ");
   return `<tr class="ligne-f" data-id="${r.id}">
-    <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "(sans intitulé)")}</b>${boutonMenuF(r, true)}${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${ligneDoublon(f)}${noteFermeture(r)}${resumeNotes(r)}</td>
+    <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "(sans intitulé)")}</b>${boutonMenuF(r, true)}${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${ligneDoublon(f)}${noteRefusAvant(r)}${noteFermeture(r)}${resumeNotes(r)}</td>
     ${cases}
     <td class="action ${couleur}"><b>${esc(titre)}</b><span>${esc(f.next.txt)}</span>${boutons.trim() ? `<div>${boutons}</div>` : ""}</td></tr>`;
 }
@@ -827,6 +870,8 @@ function brancher(zone) {
   }));
   zone.querySelectorAll("[data-rappro-etab]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); rapprocherEtab(b.dataset.rapproEtab); }));
   zone.querySelectorAll("[data-suppr-doublon]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); supprimerFormation(Number(b.dataset.supprDoublon)); }));
+  zone.querySelectorAll("[data-refus]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); jugerNonPubliable(Number(b.dataset.refus), b); }));
+  zone.querySelectorAll("[data-annuler-refus]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); maj(Number(b.dataset.annulerRefus), { Decision: null, Motif_decision: null, Decision_le: null }); }));
   zone.querySelectorAll("[data-verifie]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); maj(Number(b.dataset.verifie), { Deja_ouverte: "OUI" }); }));
   zone.querySelectorAll("[data-annuler-verif]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); maj(Number(b.dataset.annulerVerif), { Deja_ouverte: null }); }));
   zone.querySelectorAll("[data-pas-doublon]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); maj(Number(b.dataset.pasDoublon), { Deja_ouverte: "NON" }); }));
@@ -906,10 +951,12 @@ function ouvrirEtape(bouton, id, i) {
   } else {
     corps = `<p class="rien">À cocher après avoir cliqué « Publier » dans le catalogue national.</p>
       <label>Publiée le <input type="date" id="pop-date" value="${versInput(r.Publiee_le) || versInput(aujourdhui())}"></label>
-      <div class="pop-btns"><button class="btn vert" data-v="Publiée">${r.Publiee === "Publiée" ? "Enregistrer la date" : "Publiée au catalogue national"}</button>${effacer}</div>`;
+      <div class="pop-btns"><button class="btn vert" data-v="Publiée">${r.Publiee === "Publiée" ? "Enregistrer la date" : "Publiée au catalogue national"}</button>${effacer}
+        ${!estHistorique(r) && r.Publiee !== "Publiée" && !estRefusee(r) ? `<button class="btn gris" id="pop-refus">Non publiable…</button>` : ""}</div>`;
   }
   pop.innerHTML = `<b>${esc(r.Formation || "")} — ${et.nom}</b>${corps}`;
   placer(pop, bouton);
+  const pr = document.getElementById("pop-refus"); if (pr) pr.addEventListener("click", ev => { ev.stopPropagation(); jugerNonPubliable(id, bouton); });
   pop.querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", async () => {
     const v = b.dataset.v, champs = {};
     if (v === "vide") { champs[et.col] = null; if (et.type === "pub") champs.Publiee_le = null; }
@@ -1158,9 +1205,11 @@ function ouvrirAjout(etab) {
     const saisies = fo.value.split(/\n|;/).map(x => x.trim()).filter(Boolean);
     const suivies = saisies.filter(x => dejaSuivies.has(norm(x)));
     const deja = saisies.filter(x => !dejaSuivies.has(norm(x))).map(x => [x, dejaOuvertes(el.value, x)[0]]).filter(([, h]) => h);
+    const refusees = saisies.filter(x => !dejaSuivies.has(norm(x))).map(x => [x, refuseesAvant({ id: -1, Etablissement: el.value, Formation: x })[0]]).filter(([, y]) => y);
     const annees = [...new Set(deja.map(([, h]) => anneeOuverture(h)))].join(", ");
     z.textContent = [suivies.length ? `Déjà dans le suivi, ne ${suivies.length > 1 ? "seront pas ajoutées" : "sera pas ajoutée"} : ${[...new Set(suivies)].join(" · ")}.` : "",
-      deja.length ? `Déjà ouverte${deja.length > 1 ? "s" : ""} en ${annees} pour cet établissement (onglet « Formations déjà ouvertes ») : ${deja.map(([x]) => x).join(" · ")}` : ""].filter(Boolean).join(" ");
+      deja.length ? `Déjà ouverte${deja.length > 1 ? "s" : ""} en ${annees} pour cet établissement (onglet « Formations déjà ouvertes ») : ${deja.map(([x]) => x).join(" · ")}` : "",
+      ...refusees.map(([x, y]) => `« ${x} » : jugée non publiable${y.Decision_le ? " en " + new Date(y.Decision_le * 1000).getUTCFullYear() : ""}${y.Motif_decision ? " (" + y.Motif_decision + ")" : ""}.`)].filter(Boolean).join(" ");
     z.hidden = !z.textContent;
   };
   avert();
@@ -1312,7 +1361,7 @@ async function enregistrerAdressesMail(validation, copie) {
 
 function preparerMail(etab, idsChoisis, ancre) {
   const k = norm(etab);
-  const candidats = ROWS.filter(r => norm(r.Etablissement) === k && !ficheDe(r) && !(r.Origine && !r.Mail_recu) && r.Publiee !== "Publiée" && !doublonDe(r).length);
+  const candidats = ROWS.filter(r => norm(r.Etablissement) === k && !ficheDe(r) && !(r.Origine && !r.Mail_recu) && r.Publiee !== "Publiée" && !doublonDe(r).length && !estRefusee(r));
   const jamais = candidats.filter(r => !r.Lien_envoye);
   const choisis = new Set(idsChoisis && idsChoisis.length ? idsChoisis : (jamais.length ? jamais : candidats).map(r => r.id));
   const email = contactDe(etab).email;
@@ -1685,11 +1734,15 @@ async function charger() {
     if (!s) throw new Error("table « Suivi » introuvable ou accès refusé");
     const manquantes = [["Contact_nom", "Contact (nom)"], ["Contact_tel", "Contact (téléphone)"], ["Contact_email", "Contact (mail)"],
       ["Motif_UAI", "Correction UAI demandée"], ["Motif_RNCP", "Correction RNCP demandée"], ["Cle_carif", "Formation de l'export (clé)"], ["Lien_site", "Site de la formation"],
-      ["Deja_ouverte", "Déjà ouverte : OUI = vérifiée, NON = ce n'est pas la même"]]
+      ["Deja_ouverte", "Déjà ouverte : OUI = vérifiée, NON = ce n'est pas la même"], ["Decision", "Décision du SAIO (Non publiable)"], ["Motif_decision", "Motif de la décision"]]
       .filter(([c]) => !(c in s));
     if (manquantes.length) {
       await grist.docApi.applyUserActions(manquantes.map(([c, l]) => ["AddColumn", "Suivi", c, { type: "Text", label: l, isFormula: false }]));
       for (const [c] of manquantes) s[c] = s.id.map(() => null);
+    }
+    if (!("Decision_le" in s)) {
+      await grist.docApi.applyUserActions([["AddColumn", "Suivi", "Decision_le", { type: "Date", label: "Décision le", isFormula: false }]]);
+      s.Decision_le = s.id.map(() => null);
     }
     const manquantesC = c ? ["Etat_diplome", "Debuts_sessions", "Diplome"].filter(k => !(k in c)) : [];
     if (manquantesC.length) {

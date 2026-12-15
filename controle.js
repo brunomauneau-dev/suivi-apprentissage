@@ -27,7 +27,8 @@ const POINTS_MAIL = {
 function debutCampagne() { return Date.UTC(rentreeCible() - 1, 8, 1) / 1000; }
 // Toutes les formations suivies : déjà ouvertes et nouvelles demandes (le site peut être contrôlé dès la demande)
 // (une demande vérifiée comme déjà ouverte est la même formation que la ligne « déjà ouverte » : contrôlée une seule fois)
-function perimetreControle() { return ROWS.filter(r => r.Formation && r.Deja_ouverte !== "OUI"); }
+// (une demande jugée non publiable n'est pas contrôlée non plus)
+function perimetreControle() { return ROWS.filter(r => r.Formation && r.Deja_ouverte !== "OUI" && r.Decision !== "Non publiable"); }
 function affDe(id) { return AFFICHAGE.find(a => Number(a.Formation) === id) || null; }
 
 // Résultat d'un contrôle, même règle que la colonne « Conformité » de la table Affichage :
