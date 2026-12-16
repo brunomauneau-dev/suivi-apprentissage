@@ -346,8 +346,6 @@
   /* revue des écrans réels (décembre 2026) */
   .panneaux { align-items: start; }                                    /* un panneau replié ne garde pas la hauteur de l'autre */
   main { gap: 6px; } .etab-head.ligne { padding: 8px 16px; }          /* lignes d'établissement plus serrées */
-  .etab-head.ligne { grid-template-columns: 22px minmax(0, max-content) 1fr 30px; }
-  .etab-head.ligne .tags { justify-content: flex-start; flex-wrap: wrap; } /* pastilles à côté du nom */
   .tag.revoir { background: #fff; color: var(--amber); border: 1px dashed var(--amber); padding: 2px 8px; }
   .liste-ouvertes .statut { white-space: normal; } .liste-ouvertes .statut small { display: block; overflow-wrap: anywhere; }
   .etab .liste-ouvertes th:nth-child(1) { width: 34%; } .etab .liste-ouvertes th:nth-child(2) { width: 22%; }

@@ -556,12 +556,7 @@ function rendre() {
   const toutes = tousGroupes.flatMap(g => g.formations);
   ANALYSES = new Map(toutes.map(f => [f.r.id, f])); GROUPES = tousGroupes;
   const dansOnglet = f => !!f.historique === (onglet === "ouvertes");
-  // ordre des établissements : à faire d'abord, puis en attente, puis le reste (ordre alphabétique dans chaque niveau)
-  const rang = g => onglet === "ouvertes"
-    ? (g.formations.some(f => f.cat_ === "saio" || raisonsRevoir(f.r, f.cat).length) ? 0 : g.formations.some(f => f.cat_ === "nonpub") ? 1 : 2)
-    : (g.formations.some(f => f.cat_ === "saio") ? 0 : g.formations.some(f => f.cat_ === "attente" || f.publiable) ? 1 : 2);
-  const groupes = tousGroupes.map(g => ({ ...g, formations: g.formations.filter(dansOnglet) })).filter(g => g.formations.length)
-    .sort((a, b) => onglet === "controle" ? 0 : rang(a) - rang(b) || a.nom.localeCompare(b.nom, "fr", { sensitivity: "base" }));
+  const groupes = tousGroupes.map(g => ({ ...g, formations: g.formations.filter(dansOnglet) })).filter(g => g.formations.length);
   const n = c => toutes.filter(f => dansOnglet(f) && f.cat_ === c).length;
 
   // sous-titre : état de l'export
