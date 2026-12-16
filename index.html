@@ -12,7 +12,7 @@
 <script src="notes.js?v=10" defer></script>
 <script src="pdf.js?v=14" defer></script>
 <script src="fermetures.js?v=3" defer></script>
-<script src="suivi.js?v=86" defer></script>
+<script src="suivi.js?v=87" defer></script>
 <style>
   :root {
     --bg: #f6f6f6; --card: #ffffff; --text: #1e1e1e; --muted: #666; --line: #e5e5e5;
@@ -366,9 +366,18 @@
   .panneaux { grid-template-columns: 1fr 1fr; }
   .c-etab { flex-wrap: wrap; row-gap: 4px; } .c-etab .c-tags { flex: 1 0 100%; justify-content: flex-start; padding-left: 22px; margin-left: 0; }
   .liste-ouvertes .org-lieu { display: inline; color: var(--muted); } .btn-lien.discret { color: var(--muted); font-size: 11.5px; }
-  header { padding-left: max(24px, calc((100% - 1392px) / 2)); padding-right: max(24px, calc((100% - 1392px) / 2)); }
-  .onglets, #kpis, .demo { margin-left: max(24px, calc((100% - 1392px) / 2)); margin-right: max(24px, calc((100% - 1392px) / 2)); }
-  .panneaux, .bar, .legende, main { padding-left: max(24px, calc((100% - 1392px) / 2)); padding-right: max(24px, calc((100% - 1392px) / 2)); }
+  header { padding-left: max(24px, calc((100% - 1800px) / 2)); padding-right: max(24px, calc((100% - 1800px) / 2)); }
+  .onglets, #kpis, .demo { margin-left: max(24px, calc((100% - 1800px) / 2)); margin-right: max(24px, calc((100% - 1800px) / 2)); }
+  .panneaux, .bar, .legende, main { padding-left: max(24px, calc((100% - 1800px) / 2)); padding-right: max(24px, calc((100% - 1800px) / 2)); }
+  /* place mieux utilisée : un panneau replié se réduit à son titre, l'autre prend la largeur ; tableaux pleine largeur */
+  .panneaux { display: flex; flex-wrap: wrap; align-items: flex-start; }
+  .panneaux > .panneau { flex: 1 1 380px; min-width: 0; }
+  .panneaux > .panneau.replie { flex: 0 0 auto; }
+  .panneaux > .ok-ligne { flex: 1 1 100%; }
+  .panneau .tab-panneau { width: 100%; }
+  .tab-panneau .actions { text-align: right; width: 1%; }
+  .tab-panneau td.quoi { white-space: nowrap; } @media (max-width: 1100px) { .panneaux > .panneau:not(.replie) { flex-basis: 100%; } } .tab-panneau td.qui { color: var(--muted); font-size: 12.5px; width: 100%; }
+  .tab-panneau td.quoi, .tab-panneau td.qui, .tab-panneau.attente td { vertical-align: middle; } .tab-panneau .nb, .tab-panneau .actions { vertical-align: middle; }
   @media (max-width: 1000px) {
     header { padding: 12px 16px; } #kpis, .onglets, .legende { margin-left: 16px; margin-right: 16px; } .legende { padding-left: 16px; padding-right: 16px; margin: 0; }
     .bar, .panneaux { padding-left: 16px; padding-right: 16px; } main { padding-left: 16px; padding-right: 16px; }

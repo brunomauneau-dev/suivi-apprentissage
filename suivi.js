@@ -731,8 +731,8 @@ function panneaux(groupes, attentes) {
   const secSaio = taches.length ? `<section class="panneau${PANNEAUX_FERMES.has("saio") ? " replie" : ""}">${tete("saio", "À faire au SAIO", taches.length, "warn")}
       <table class="tab-panneau">${ordreAct.map(([k, ts]) => {
         const etabs = [...new Set(ts.map(t => t.etab))];
-        return `<tr><td><b>${esc(k)}</b><small>${esc(etabs.slice(0, 4).join(", "))}${etabs.length > 4 ? ` et ${etabs.length - 4} autre${etabs.length > 5 ? "s" : ""}` : ""}</small></td>
-          <td class="nb">${ts.length}</td>
+        return `<tr><td class="quoi"><b>${esc(k)}</b></td><td class="nb">${ts.length}</td>
+          <td class="qui">${esc(etabs.slice(0, 4).join(", "))}${etabs.length > 4 ? ` et ${etabs.length - 4} autre${etabs.length > 5 ? "s" : ""}` : ""}</td>
           <td class="actions">${ts.length === 1 && ts[0].f.fiche ? `<button class="btn petit" data-fiche="${ts[0].f.r.id}">Voir la fiche</button>`
             : ts.length === 1 && ts[0].f.rappro ? `<button class="btn petit" data-rappro="${ts[0].f.r.id}">Retrouver</button>`
             : `<button class="btn petit gris" data-voir-saio="${esc(k)}" data-etabs="${esc(JSON.stringify(etabs.map(norm)))}">Afficher</button>`}</td></tr>`;
