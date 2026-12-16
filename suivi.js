@@ -215,7 +215,7 @@ function refuseesAvant(r) {
 }
 function noteRefusAvant(r) {
   const x = refuseesAvant(r)[0];
-  return x ? `<div class="mention-export" title="${esc(x.Formation)}">⚠ Jugée non publiable${x.Decision_le ? " en " + new Date(x.Decision_le * 1000).getUTCFullYear() : ""}${x.Motif_decision ? " : " + esc(x.Motif_decision) : ""}</div>` : "";
+  return x ? `<div class="mention-export" title="${esc(x.Formation)}">${ico("alerte")} Jugée non publiable${x.Decision_le ? " en " + new Date(x.Decision_le * 1000).getUTCFullYear() : ""}${x.Motif_decision ? " : " + esc(x.Motif_decision) : ""}</div>` : "";
 }
 // Fenêtre de décision : motif choisi dans la liste, précision libre
 function jugerNonPubliable(id, ancre) {
@@ -529,7 +529,20 @@ const CHIPS = {
   ouvertes: [["tous", "Tous"], ["parcoursup", "Publiables"], ["nonpub", "Bloquées · Rafael"], ["saio", "À retrouver"], ["refus", "Non publiables"], ["revoir", "Rapprochements à revoir"]],
   controle: [["afaire", "À contrôler"], ["ko", "Non conformes"], ["surv", "À surveiller"], ["ok", "Conformes"], ["tous", "Tous"]],
 };
+// Légende discrète sous les filtres : ce que veut dire chaque couleur dans l'onglet affiché
+const LEG = (cls, lib, sens) => `<span><span class="pill ${cls}">${lib}</span> ${sens}</span>`;
+const LEGPT = (cls, sens) => `<span><i class="lg-pt ${cls}"></i>${sens}</span>`;
+const LEGENDES = {
+  demandes: LEG("warn", "À faire au SAIO", "action du SAIO") + LEG("wait", "En attente", "l'établissement doit agir") + LEG("okc", "Publiable", "prête à publier")
+    + LEG("ok", "Publiée", "au catalogue national") + `<span class="lg-sep">Étapes :</span>` + LEGPT("done", "faite") + LEGPT("cur", "en cours") + LEGPT("ko", "à corriger") + LEGPT("", "à venir"),
+  ouvertes: LEG("okc", "Publiable", "publiée automatiquement si Rafael est à jour") + LEG("wait", "Bloquée · Rafael", "à mettre à jour dans Rafael")
+    + LEG("warn", "À retrouver", "à rapprocher de l'export") + LEG("wait", "Non publiable", "décision du SAIO"),
+  controle: LEGPT("c-afaire", "à contrôler") + LEGPT("c-encours", "demande en cours") + LEGPT("done", "conforme") + LEGPT("cur", "à surveiller ou à compléter") + LEGPT("ko", "non conforme"),
+};
 const ouverts = new Set();
+// Établissements repliés à la main : un établissement avec quelque chose à faire au SAIO (ou à retrouver) s'ouvre sinon de lui-même
+const fermes = new Set();
+const estOuvert = (g, q, aFaire) => !!q || ouverts.has(g.cle) || (aFaire > 0 && !fermes.has(g.cle));
 // recherche : établissement, formation, site, n° Parcoursup, code de suivi, contact (même règle à l'écran, dans le contrôle et dans le PDF)
 const correspondRecherche = (etab, r, q) => [etab, r.Formation, r.Lieu, r.g_ta_cod, r.Code, r.Contact_nom, r.Contact_email].some(v => norm(v).includes(q));
 // « 3 formations », ou « 2 formations sur 10 » quand le filtre ou la recherche en masquent
@@ -607,6 +620,8 @@ function rendre() {
       const rv = document.getElementById("revenir"); if (rv) rv.addEventListener("click", revenir);
     }
   }
+  const leg = document.getElementById("legende");
+  if (leg) leg.innerHTML = LEGENDES[onglet] || "";
   const q = norm(recherche);
   const tagF = g => tagFermetures(tousGroupes.find(t => t.cle === g.cle) || g);
   const garde = (g, f) => (filtre === "tous" || f.cat_ === filtre || (filtre === "publiable" && f.publiable) || (filtre === "revoir" && f.historique && raisonsRevoir(f.r, f.cat).length > 0)) && (!q || correspondRecherche(g.nom, f.r, q));
@@ -624,7 +639,7 @@ function rendre() {
       const tags = [rv ? `<span class="tag warn">${rv} à revoir</span>` : "", ar ? `<span class="tag warn">${ar} à retrouver</span>` : "", np ? `<span class="tag wait">${np} bloquée${pl(np)} · Rafael</span>` : "",
         ref ? `<span class="tag wait">${ref} non publiable${pl(ref)}</span>` : "",
         ok ? `<span class="tag ok">${ok} publiable${pl(ok)}</span>` : ""].join("");
-      const ouvert = ouverts.has(g.cle) || !!q;
+      const ouvert = estOuvert(g, q, ar);
       return `<section class="etab${ouvert ? " open" : ""}" data-cle="${esc(g.cle)}">
         <div class="etab-head ligne"><span class="chev">▶</span>
           <div class="etab-name"><b>${esc(g.nom)}</b><span class="meta">${nbFormations(fs.length, tot)}</span></div>
@@ -646,7 +661,7 @@ function rendre() {
       const tags = [sai ? `<span class="tag warn">${sai} à faire au SAIO</span>` : "",
         att ? `<span class="tag wait">${att} en attente</span>` : "", pub ? `<span class="tag okc">${pub} publiable${pl(pub)}</span>` : "", fin ? `<span class="tag ok">${fin} publiée${pl(fin)}</span>` : "",
         dbl ? `<span class="tag wait">${dbl} déjà ouverte${pl(dbl)}</span>` : "", ref ? `<span class="tag wait">${ref} non publiable${pl(ref)}</span>` : ""].join("");
-      const ouvert = ouverts.has(g.cle) || !!q;
+      const ouvert = estOuvert(g, q, sai);
       const aEnvoyer = toutesG.filter(f => !f.r.Lien_envoye && !f.fiche && f.cat_ !== "publie" && !f.doublon && !f.refus).length;
       const aRenvoyer = toutesG.filter(f => !f.fiche && f.cat_ !== "publie" && !f.doublon && !f.refus).length;
       return `<section class="etab${ouvert ? " open" : ""}" data-cle="${esc(g.cle)}">
@@ -654,10 +669,10 @@ function rendre() {
           <div class="etab-name"><b>${esc(g.nom)}</b><span class="meta">${nbFormations(fs.length, tot)}</span><span class="contact">${contactHtml(contactDe(g.nom), "")}</span></div>
           <div class="tags">${tagF(g)}${tags}</div><button class="menu-etab" data-menu-etab="${esc(g.nom)}" data-demandes="1" title="Renommer, contact, ajouter une formation…">⋯</button></div>
         <div class="forms"><table class="liste-demandes suivi-etapes">
-          <tr><th>Formation</th>${ETAPES.map(et => `<th class="e">${esc(et.nom === "Catalogue national" ? "Catalogue" : et.nom)}</th>`).join("")}<th>Prochaine action</th></tr>
+          <tr><th>Formation</th><th class="etapes" title="${esc(ETAPES.map((et, i) => (i + 1) + ". " + et.nom).join(" · "))}">Étapes</th><th>Prochaine action</th></tr>
           ${fs.map(ligneFormation).join("")}</table>
-          <div class="ajout-ligne">${aEnvoyer ? `<button class="btn petit" data-mail="${esc(g.nom)}">✉ Envoyer ${aEnvoyer > 1 ? "les " + aEnvoyer + " fiches" : "la fiche"} par mail</button> &nbsp; `
-            : aRenvoyer ? `<button class="btn petit gris" data-mail="${esc(g.nom)}">✉ Renvoyer ${aRenvoyer > 1 ? "les fiches" : "la fiche"} par mail</button> &nbsp; ` : ""}
+          <div class="ajout-ligne">${aEnvoyer ? `<button class="btn petit" data-mail="${esc(g.nom)}">${ico("mail")} Envoyer ${aEnvoyer > 1 ? "les " + aEnvoyer + " fiches" : "la fiche"} par mail</button> &nbsp; `
+            : aRenvoyer ? `<button class="btn petit gris" data-mail="${esc(g.nom)}">${ico("mail")} Renvoyer ${aRenvoyer > 1 ? "les fiches" : "la fiche"} par mail</button> &nbsp; ` : ""}
             <button class="btn-lien" data-ajout="${esc(g.nom)}">+ Ajouter une formation pour ${esc(g.nom)}</button></div></div>
       </section>`;
     }).join("");
@@ -680,6 +695,9 @@ function enAttente(groupes) {
 }
 
 let ATTENTES_TOUTES = false;
+// Panneaux repliés (« attente », « saio ») : mémorisé d'une ouverture à l'autre
+const PANNEAUX_FERMES = new Set();
+try { JSON.parse(localStorage.getItem("suivi-panneaux") || "[]").forEach(k => PANNEAUX_FERMES.add(k)); } catch (e) { /* stockage indisponible */ }
 
 function panneaux(groupes, attentes) {
   const pan = document.getElementById("panneaux");
@@ -706,11 +724,12 @@ function panneaux(groupes, attentes) {
   }
   const ordreAct = [...parAction].sort((a, b) => b[1].length - a[1].length);
   // onglet « Nouvelles demandes » seulement ; « rien à faire » se réduit à une ligne
-  const secAttente = act.length ? `<section class="panneau"><h2>En attente des établissements <span class="compte">${act.length}</span></h2>
+  const tete = (k, t, n, cls) => `<h2 class="replie-tete" data-panneau="${k}" title="${PANNEAUX_FERMES.has(k) ? "Déplier" : "Replier"}"><span class="chev">${PANNEAUX_FERMES.has(k) ? "▶" : "▼"}</span>${t} <span class="compte${cls ? " " + cls : ""}">${n}</span></h2>`;
+  const secAttente = act.length ? `<section class="panneau${PANNEAUX_FERMES.has("attente") ? " replie" : ""}">${tete("attente", "En attente des établissements", act.length)}
       <table class="tab-panneau attente">${vus.map(ligneAttente).join("")}</table>
       ${act.length > MAX ? `<button class="btn-lien" id="attentes-toutes">${ATTENTES_TOUTES ? "Réduire" : `Afficher les ${act.length - MAX} autres établissements`}</button>` : ""}
     </section>` : "";
-  const secSaio = taches.length ? `<section class="panneau"><h2>À faire au SAIO <span class="compte warn">${taches.length}</span></h2>
+  const secSaio = taches.length ? `<section class="panneau${PANNEAUX_FERMES.has("saio") ? " replie" : ""}">${tete("saio", "À faire au SAIO", taches.length, "warn")}
       <table class="tab-panneau">${ordreAct.map(([k, ts]) => {
         const etabs = [...new Set(ts.map(t => t.etab))];
         return `<tr><td><b>${esc(k)}</b><small>${esc(etabs.slice(0, 4).join(", "))}${etabs.length > 4 ? ` et ${etabs.length - 4} autre${etabs.length > 5 ? "s" : ""}` : ""}</small></td>
@@ -721,6 +740,12 @@ function panneaux(groupes, attentes) {
       }).join("")}</table></section>` : "";
   pan.classList.toggle("simple", !secAttente || !secSaio);
   pan.innerHTML = (secSaio ? "" : `<div class="ok-ligne">✓ Rien à faire au SAIO pour le moment.</div>`) + secAttente + secSaio;
+  pan.querySelectorAll("[data-panneau]").forEach(h => h.addEventListener("click", () => {
+    const k = h.dataset.panneau;
+    if (PANNEAUX_FERMES.has(k)) PANNEAUX_FERMES.delete(k); else PANNEAUX_FERMES.add(k);
+    try { localStorage.setItem("suivi-panneaux", JSON.stringify([...PANNEAUX_FERMES])); } catch (e) { /* stockage indisponible */ }
+    rendre();
+  }));
   const tout = document.getElementById("attentes-toutes");
   if (tout) tout.addEventListener("click", () => { ATTENTES_TOUTES = !ATTENTES_TOUTES; rendre(); });
   pan.querySelectorAll("[data-fiche]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); voirFiche(Number(b.dataset.fiche)); }));
@@ -746,21 +771,37 @@ function pastille(f) {
   return `<span class="pill ${cls}"${aide ? ` title="${esc(aide)}"` : ""}>${txt}</span>${f.cat_ === "nonpub" || f.refus ? `<small class="rafael">${esc(f.next.txt.replace(/^À mettre à jour dans Rafael \(Cap Métiers\) : /, ""))}</small>` : ""}`;
 }
 
-// Onglet « Nouvelles demandes » : une ligne par formation, une case par étape (cliquable), puis la prochaine action
+// Onglet « Nouvelles demandes » : une ligne par formation, une frise de 7 points (cliquables), puis la prochaine action
 const A_FAIRE = ["à saisir", "à envoyer", "attendue", "à vérifier", "à vérifier", "à vérifier", "à publier"];
+const EN_COURS = ["Mail à saisir", "Lien à envoyer", "Fiche attendue", "UAI à vérifier", "RNCP à vérifier", "Carif-Oref à vérifier", "À publier"];
+const prochaineEtape = f => f.verifie || f.refus ? -1 : ETAPES.findIndex((et, i) => f.e[i].s !== "done");   // décision prise : plus d'étape à suivre
+// Frise : un point par étape (vert fait, rouge à corriger, orange en cours, gris à venir) et l'étape en cours en toutes lettres
+function frise(f) {
+  const r = f.r, prochaine = prochaineEtape(f), decision = f.verifie || f.refus;
+  const pts = ETAPES.map((et, i) => {
+    const st = f.e[i].s, ko = st === "ko" && !decision;
+    const cls = st === "done" ? "done" : ko ? "ko" : i === prochaine ? "cur" : "";
+    const etat = st === "done" ? "fait" + (f.e[i].t ? " le " + f.e[i].t : "") : ko ? "à corriger" : i === prochaine ? A_FAIRE[i] : decision ? "—" : "à venir";
+    const corriger = et.col === "Lien_envoye" && r.Lien_envoye;
+    return `<button class="point ${cls}" data-id="${r.id}" data-etape="${i}" title="${i + 1}. ${esc(et.nom)} : ${esc(etat)}${corriger ? " — cliquer pour corriger la date d'envoi" : ""}" aria-label="${i + 1}. ${esc(et.nom)} : ${esc(etat)}"></button>`;
+  }).join("");
+  const iko = decision ? -1 : f.e.findIndex(x => x.s === "ko");
+  const lib = decision ? "" : iko >= 0 ? `<span class="ko">${iko + 1}/7 · ${esc(ETAPES[iko].nom)} à corriger</span>`
+    : prochaine >= 0 ? `<span class="cur">${prochaine + 1}/7 · ${EN_COURS[prochaine]}</span>` : `<span class="ok">7/7 · publiée</span>`;
+  return `<div class="frise">${pts}</div>${lib ? `<small class="frise-lib">${lib}</small>` : ""}`;
+}
+// Un seul bouton principal par ligne ; le reste dans le menu « ⋯ » de la ligne
+function boutonPrincipal(f) {
+  const r = f.r, t = f.next.txt || "";
+  if (f.doublon && f.doublon.length && !f.verifie) return `<button class="btn petit vert" data-verifie="${r.id}" title="C'est bien la formation déjà ouverte : la demande sort des « à faire »">✓ Vérifiée</button>`;
+  if (f.rappro) return `<button class="btn petit" data-rappro="${r.id}" title="Retrouver la formation dans l'export Carif-Oref">Retrouver</button>`;
+  if (/^Envoyer le lien/.test(t)) return `<button class="btn petit" data-id="${r.id}" data-etape="1">${ico("mail")} Envoyer la fiche</button>`;
+  if (f.publiable) return `<button class="btn petit vert" data-id="${r.id}" data-etape="6" title="À cocher après avoir publié au catalogue national">Publiée…</button>`;
+  if (f.fiche) return `<button class="btn petit${f.cat_ === "saio" ? "" : " gris"}" data-fiche="${r.id}">Voir la fiche</button>`;
+  return "";
+}
 function ligneFormation(f) {
   const r = f.r;
-  const prochaine = f.verifie || f.refus ? -1 : ETAPES.findIndex((et, i) => f.e[i].s !== "done");   // vérifiée : plus d'étape à suivre
-  const cases = ETAPES.map((et, i) => {
-    const st = f.e[i].s;
-    let cls = "todo", txt = "—";
-    if (st === "done") { cls = "ok"; txt = "✓" + (f.e[i].t ? " " + f.e[i].t : ""); }
-    else if (st === "ko" && prochaine === -1 && (f.verifie || f.refus)) { /* décision prise : plus rien à corriger */ }
-    else if (st === "ko") { cls = "ko"; txt = et.type === "verif" ? "à corriger" : et.type === "auto" ? "✗ à corriger" : "!"; }
-    else if (i === prochaine) { cls = "cur"; txt = A_FAIRE[i]; }
-    const corriger = et.col === "Lien_envoye" && r.Lien_envoye;
-    return `<td class="e"><button class="cellule ${cls}${corriger ? " datee" : ""}" data-id="${r.id}" data-etape="${i}" title="${esc(et.nom)} — ${corriger ? "cliquer pour corriger la date d'envoi" : "cliquer pour ouvrir"}">${esc(txt)}</button></td>`;
-  }).join("");
   const sous = [];
   if (r.Lieu) sous.push(esc(r.Lieu));
   if (r.Lien_Parcoursup) sous.push(`<a href="${esc(r.Lien_Parcoursup)}" target="_blank" rel="noopener">fiche Parcoursup</a>`);
@@ -768,15 +809,11 @@ function ligneFormation(f) {
   const titre = f.cat_ === "saio" ? "À faire au SAIO" : f.next.titre;
   const etiquette = f.publiable ? ` <span class="pill okc" title="Tous les contrôles sont bons : il reste à publier au catalogue national">Publiable</span>`
     : f.cat_ === "publie" ? ` <span class="pill ok">Publiée</span>` : "";
-  const boutons = [f.fiche ? `<button class="btn petit" data-fiche="${r.id}">Voir la fiche</button>` : "",
-    f.refus ? `<button class="btn-lien gris" data-annuler-refus="${r.id}">annuler la décision</button>`
-      : f.cat_ !== "publie" ? `<button class="btn-lien" data-refus="${r.id}" title="Après expertise : la formation ne peut pas être publiée">Non publiable…</button>` : "",
-    f.rappro ? `<button class="btn petit" data-rappro="${r.id}" title="Retrouver la formation dans l'export Carif-Oref">Retrouver</button>` : "",
-    f.doublon && f.doublon.length && !f.verifie ? `<button class="btn petit vert" data-verifie="${r.id}" title="C'est bien la formation déjà ouverte : la demande sort des « à faire »">✓ Vérifiée</button>` : ""].join(" ");
   return `<tr class="ligne-f" data-id="${r.id}">
-    <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "(sans intitulé)")}</b>${boutonMenuF(r, true)}${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${ligneDoublon(f)}${noteRefusAvant(r)}${noteFermeture(r)}${resumeNotes(r)}</td>
-    ${cases}
-    <td class="action ${couleur}"><b>${esc(titre)}</b>${etiquette}<span>${esc(f.next.txt)}</span>${boutons.trim() ? `<div>${boutons}</div>` : ""}</td></tr>`;
+    <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "(sans intitulé)")}</b>${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${ligneDoublon(f)}${noteRefusAvant(r)}${noteFermeture(r)}${resumeNotes(r)}</td>
+    <td class="etapes">${frise(f)}</td>
+    <td class="action ${couleur}"><b>${esc(titre)}</b>${etiquette}<span>${esc(f.next.txt)}</span>
+      <div class="act">${boutonPrincipal(f)}<button class="menu-etab menu-f" data-menu-f="${r.id}" data-supprimable="1" title="Autres actions : fiche, décision, renommer, supprimer…">⋯</button></div></td></tr>`;
 }
 
 // Demande d'une formation déjà ouverte : laquelle, et les deux suites possibles
@@ -809,9 +846,9 @@ function ligneOuverte(g, f) {
   }
   if (c) export_ += `<button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">ligne de l'export ▸</button>`;
   const revoir = raisonsRevoir(r, c);
-  if (revoir.length) export_ += `<div class="mention-export" title="Rapprochement à revoir : cliquez sur la formation de l'export pour en choisir une autre">⚠ ${esc(revoir.join(" · "))}</div>`;
+  if (revoir.length) export_ += `<div class="mention-export" title="Rapprochement à revoir : cliquez sur la formation de l'export pour en choisir une autre">${ico("alerte")} ${esc(revoir.join(" · "))}</div>`;
   const dem = demandesSur(r);
-  const mentionDemande = dem.length ? `<div class="mention-demande" title="${esc(dem.map(x => x.Formation).join(" · "))}">🔁 Fait l'objet d'une demande en ${dem.map(x => x.Mail_recu ? new Date(x.Mail_recu * 1000).getUTCFullYear() : "").filter(Boolean).sort().pop() || new Date().getFullYear()}
+  const mentionDemande = dem.length ? `<div class="mention-demande" title="${esc(dem.map(x => x.Formation).join(" · "))}">${ico("boucle")} Fait l'objet d'une demande en ${dem.map(x => x.Mail_recu ? new Date(x.Mail_recu * 1000).getUTCFullYear() : "").filter(Boolean).sort().pop() || new Date().getFullYear()}
     · <button class="btn-lien" data-voir-demande="${esc(r.Etablissement)}">voir la demande</button></div>` : "";
   return `<tr class="ligne-o">
     <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "")}</b>${boutonMenuF(r, false)}${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${mentionDemande}${noteFermeture(r)}${resumeNotes(r)}</td>
@@ -821,7 +858,7 @@ function ligneOuverte(g, f) {
 }
 
 async function renommerEtab(ancien) {
-  const nouveau = (prompt("Nouveau nom de l'établissement :", ancien) || "").trim();
+  const nouveau = ((await demander("Nouveau nom de l'établissement", ancien, "Renommer")) || "").trim();
   if (!nouveau || nouveau === ancien) return;
   const ids = ROWS.filter(r => norm(r.Etablissement) === norm(ancien)).map(r => r.id);
   if (ouverts.has(norm(ancien))) ouverts.add(norm(nouveau));
@@ -833,22 +870,35 @@ function boutonMenuF(r, supprimable) {
   return `<button class="menu-etab menu-f" data-menu-f="${r.id}"${supprimable ? ' data-supprimable="1"' : ""} title="Renommer${supprimable ? ", supprimer" : ""}">⋯</button>`;
 }
 function menuFormation(id, ancre, supprimable) {
-  const pop = nouvellePop("pop-menu");
-  pop.innerHTML = `<button class="item" id="m-renom-f">✎ Renommer la formation</button>
-    ${supprimable ? `<button class="item rouge" id="m-suppr-f">🗑 Supprimer la formation</button>` : ""}`;
+  const f = ANALYSES.get(id), r = ROWS.find(x => x.id === id);
+  if (!r) return;
+  const pop = nouvellePop("pop-menu"), princ = f && supprimable ? boutonPrincipal(f) : "";
+  // actions secondaires d'une nouvelle demande (le bouton principal reste sur la ligne)
+  const items = f && supprimable ? [
+    f.fiche && !/data-fiche/.test(princ) ? ["m-fiche", "Voir la fiche", () => voirFiche(id)] : null,
+    f.rappro && !/data-rappro/.test(princ) ? ["m-rappro", "Retrouver dans l'export", () => rapprocher(id)] : null,
+    f.doublon && f.doublon.length && !f.verifie ? ["m-pas-doublon", "Ce n'est pas la formation déjà ouverte", () => maj(id, { Deja_ouverte: "NON" })] : null,
+    f.verifie ? ["m-annul-verif", "Annuler « Vérifiée »", () => maj(id, { Deja_ouverte: null })] : null,
+    f.refus ? ["m-annul-refus", "Annuler la décision « Non publiable »", () => maj(id, { Decision: null, Motif_decision: null, Decision_le: null })]
+      : f.cat_ !== "publie" ? ["m-refus", "Non publiable…", () => jugerNonPubliable(id, ancre)] : null,
+  ].filter(Boolean) : [];
+  pop.innerHTML = items.map(([k, l]) => `<button class="item" id="${k}">${esc(l)}</button>`).join("") + (items.length ? `<hr>` : "")
+    + `<button class="item" id="m-renom-f">✎ Renommer la formation</button>
+    ${supprimable ? `<button class="item rouge" id="m-suppr-f">${ico("corbeille")} Supprimer la formation</button>` : ""}`;
   placer(pop, ancre);
-  const on = (bid, f) => { const b = document.getElementById(bid); if (b) b.addEventListener("click", ev => { ev.stopPropagation(); fermerPop(); f(); }); };
+  const on = (bid, fn) => { const b = document.getElementById(bid); if (b) b.addEventListener("click", ev => { ev.stopPropagation(); fermerPop(); fn(); }); };
+  items.forEach(([k, , fn]) => on(k, fn));
   on("m-renom-f", () => renommerFormation(id));
   on("m-suppr-f", () => supprimerFormation(id));
 }
 async function renommerFormation(id) {
   const r = ROWS.find(x => x.id === id); if (!r) return;
-  const nouveau = (prompt("Nouvel intitulé de la formation :", r.Formation || "") || "").trim();
+  const nouveau = ((await demander("Nouvel intitulé de la formation", r.Formation || "", "Renommer")) || "").trim();
   if (nouveau && nouveau !== r.Formation) await maj(id, { Formation: nouveau });
 }
 async function supprimerFormation(id) {
   const r = ROWS.find(x => x.id === id); if (!r) return;
-  if (!confirm("Supprimer « " + (r.Formation || "") + " » du suivi ?")) return;
+  if (!(await confirmer("Supprimer « " + (r.Formation || "") + " » du suivi ?", "Ses notes et son contrôle d'affichage seront aussi supprimés.", "Supprimer", true))) return;
   await supprimerSuivi([id]);
 }
 // Supprime des formations du suivi, avec leurs notes et leur contrôle d'affichage (sinon ils resteraient orphelins dans Grist)
@@ -869,8 +919,8 @@ async function supprimerEtab(etab) {
   if (!fs.length) return;
   const autres = g.formations.length - fs.length;
   const liste = fs.slice(0, 8).map(r => "  • " + (r.Formation || "(sans intitulé)")).join("\n") + (fs.length > 8 ? `\n  … et ${fs.length - 8} autres` : "");
-  if (!confirm(`Supprimer « ${etab} » et ${fs.length > 1 ? `ses ${fs.length} demandes` : "sa demande"} du suivi ?\n\n${liste}\n\nLeurs notes et contrôles d'affichage seront aussi supprimés. Action définitive.`
-    + (autres ? `\n\n(Ses ${autres} formation${autres > 1 ? "s" : ""} déjà ouverte${autres > 1 ? "s" : ""} sur Parcoursup ne ${autres > 1 ? "sont" : "est"} pas touchée${autres > 1 ? "s" : ""}.)` : ""))) return;
+  if (!(await confirmer(`Supprimer « ${etab} » et ${fs.length > 1 ? `ses ${fs.length} demandes` : "sa demande"} du suivi ?`, `${liste}\n\nLeurs notes et contrôles d'affichage seront aussi supprimés. Action définitive.`
+    + (autres ? `\n\n(Ses ${autres} formation${autres > 1 ? "s" : ""} déjà ouverte${autres > 1 ? "s" : ""} sur Parcoursup ne ${autres > 1 ? "sont" : "est"} pas touchée${autres > 1 ? "s" : ""}.)` : ""), "Supprimer", true))) return;
   ouverts.delete(norm(etab));
   await supprimerSuivi(fs.map(r => r.id));
 }
@@ -879,9 +929,9 @@ async function supprimerEtab(etab) {
 function menuEtab(etab, ancre, demandes) {
   const pop = nouvellePop("pop-menu");
   pop.innerHTML = `<button class="item" id="m-renom">✎ Renommer l'établissement</button>
-    <button class="item" id="m-contact">👤 ${contactDe(etab).nom || contactDe(etab).email ? "Modifier" : "Ajouter"} le contact</button>
+    <button class="item" id="m-contact">${ico("user")} ${contactDe(etab).nom || contactDe(etab).email ? "Modifier" : "Ajouter"} le contact</button>
     ${demandes ? `<button class="item" id="m-ajout">+ Ajouter une formation</button>
-    <button class="item rouge" id="m-suppr-etab">🗑 Supprimer l'établissement et ses demandes</button>` : ""}`;
+    <button class="item rouge" id="m-suppr-etab">${ico("corbeille")} Supprimer l'établissement et ses demandes</button>` : ""}`;
   placer(pop, ancre);
   const on = (id, f) => { const b = document.getElementById(id); if (b) b.addEventListener("click", ev => { ev.stopPropagation(); f(); }); };
   on("m-renom", () => { fermerPop(); renommerEtab(etab); });
@@ -893,7 +943,7 @@ function menuEtab(etab, ancre, demandes) {
 function brancher(zone) {
   zone.querySelectorAll(".etab-head").forEach(h => h.addEventListener("click", () => {
     const s = h.parentElement; s.classList.toggle("open");
-    if (s.classList.contains("open")) ouverts.add(s.dataset.cle); else ouverts.delete(s.dataset.cle);
+    if (s.classList.contains("open")) { ouverts.add(s.dataset.cle); fermes.delete(s.dataset.cle); } else { ouverts.delete(s.dataset.cle); fermes.add(s.dataset.cle); }
   }));
   zone.querySelectorAll("[data-etape]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); ouvrirEtape(b, Number(b.dataset.id), Number(b.dataset.etape)); }));
   zone.querySelectorAll("[data-com]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); ouvrirNotes(Number(b.dataset.com)); }));
@@ -927,25 +977,7 @@ function brancher(zone) {
 
 // ------------------------------------------------------------------ fenêtres
 
-function fermerPop() { const p = document.getElementById("pop"); if (p) p.remove(); }
-function placer(pop, ancre) {
-  document.body.appendChild(pop);
-  if (ancre) {
-    const rect = ancre.getBoundingClientRect();
-    pop.style.top = (window.scrollY + rect.bottom + 6) + "px";
-    pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, window.scrollX + rect.left - 60)) + "px";
-  } else {
-    pop.style.top = (window.scrollY + 40) + "px";
-    pop.style.left = Math.max(8, (window.innerWidth - pop.offsetWidth) / 2) + "px";
-  }
-}
-function nouvellePop(classe) {
-  fermerPop();
-  const pop = document.createElement("div");
-  pop.id = "pop"; pop.className = "pop " + (classe || "");
-  pop.addEventListener("click", ev => ev.stopPropagation());
-  return pop;
-}
+// fermerPop, placer, nouvellePop : ui.js
 
 function ouvrirEtape(bouton, id, i) {
   const r = ROWS.find(x => x.id === id), et = ETAPES[i];
@@ -1163,7 +1195,7 @@ function rapprocherEtab(cle) {
       // autres lignes qui pointent vers la même formation : choisies sur cet écran, ou déjà rattachées ailleurs
       const autres = c ? [...selects.filter(x => x !== sel && x.value === sel.value).map(x => ROWS.find(y => y.id === Number(x.dataset.choixR))),
         ...autresRattaches(c.Cle_ME, id)].filter(Boolean) : [];
-      z.innerHTML = c ? `${esc(c.Formateur_RS || "")} · ${etat(c)}${autres.length ? ` <span class="pastille-vig" title="${esc(conseilMemeExport(r, autres))}">⚠ aussi choisie pour ${esc(autres.map(x => x.g_ta_cod ? "le n° " + x.g_ta_cod : "« " + x.Formation + " »").join(", "))}</span>` : ""}`
+      z.innerHTML = c ? `${esc(c.Formateur_RS || "")} · ${etat(c)}${autres.length ? ` <span class="pastille-vig" title="${esc(conseilMemeExport(r, autres))}">${ico("alerte")} aussi choisie pour ${esc(autres.map(x => x.g_ta_cod ? "le n° " + x.g_ta_cod : "« " + x.Formation + " »").join(", "))}</span>` : ""}`
         : sel.value === "ABSENTE" ? "Sera marquée « non publiable : absente de l'export »." : "";
       // lien vers la ligne de l'export de la proposition choisie (replie la ligne affichée si le choix change)
       const bl = sel.closest("td").querySelector("[data-lignes-de]"), tr = sel.closest("tr"), suiv = tr.nextElementSibling;
@@ -1206,7 +1238,7 @@ function rapprocherEtab(cle) {
     const cles = choix.map(x => x.cle).filter(k => k !== "ABSENTE");
     const paires = [...new Set(cles)].filter(k => cles.filter(x => x === k).length > 1)
       .map(k => `${choix.filter(x => x.cle === k).map(x => "n° " + (ROWS.find(y => y.id === x.id).g_ta_cod || x.id)).join(" et ")} → ${parCle.get(k).Libelle_formation} (${parCle.get(k).Ville || ""})`);
-    if (paires.length && !confirm(`Ces formations sont rattachées à la même formation de l'export :\n${paires.join("\n")}\n\nValider quand même ?`)) return;
+    if (paires.length && !(await confirmer("Même formation de l'export pour plusieurs lignes", `${paires.join("\n")}\n\nValider quand même ?`, "Valider quand même"))) return;
     fermerPop();
     if (DEMO) { for (const x of choix) ROWS.find(r => r.id === x.id).Cle_carif = x.cle; rendre(); return; }
     await actions([["BulkUpdateRecord", "Suivi", choix.map(x => x.id), { Cle_carif: choix.map(x => x.cle) }]]);
@@ -1234,16 +1266,20 @@ function rapprocher(id, recherche) {
   const probable = liste.length ? plusProbable(r, liste) : null;
   if (probable) liste = [{ c: probable }, ...liste.filter(x => x.c !== probable)];
   const qIntitule = jetonsIntitule(r), ieR = indicesEtab(r);
+  // une carte par proposition : ville et intitulé, « C'est celle-ci » à droite, indices d'abord, puis organisme, UAI, catalogue
   const ligne = c => {
     const pb = problemesCarif(c);
     const ec = ecart(r, c);
-    return `<tr class="${lie && lie.Cle_ME === c.Cle_ME ? "choisi" : ""}${c === probable ? " probable" : ""}${ec ? " ecartee" : ""}"><td>${c === probable ? '<span class="tag ok badge-probable">le plus probable</span> ' : ""}${ec ? `<span class="tag wait">${esc(ec)}</span> ` : ""}<span class="libelle-export">${surligner(c.Libelle_formation, qIntitule)}</span><div class="rien">${esc(c.Formateur_RS)}${c.Gestionnaire_RS && c.Gestionnaire_RS !== c.Formateur_RS ? " · gest. " + esc(c.Gestionnaire_RS) : ""}</div>
+    const ville = `${memeSite(r, c) === true ? `<b>${esc(c.Ville)}</b>` : esc(c.Ville)} ${esc(String(c.CP || "").slice(0, 2))}`;
+    return `<div class="carte-p${lie && lie.Cle_ME === c.Cle_ME ? " choisi" : ""}${c === probable ? " probable" : ""}${ec ? " ecartee" : ""}">
+      <div class="cp-tete"><div>${c === probable ? '<span class="tag ok badge-probable">le plus probable</span> ' : ""}${ec ? `<span class="tag wait">${esc(ec)}</span> ` : ""}${lie && lie.Cle_ME === c.Cle_ME ? '<span class="tag okc">choix actuel</span> ' : ""}
+        <span class="cp-ville">${ville}</span> · <span class="libelle-export">${surligner(c.Libelle_formation, qIntitule)}</span></div>
+        <button class="btn petit vert" data-choix="${esc(c.Cle_ME)}">C'est celle-ci</button></div>
       <div class="indices">${pastillesIndices(indices(r, c, ieR))}</div>
-      <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button>
-      ${(a => a.length ? `<div class="mention-export" title="${esc(conseilMemeExport(r, a))}">⚠ Aussi rattachée à : ${esc(a.map(decrireCourt).join(", "))}</div>` : "")(autresRattaches(c.Cle_ME, r.id))}</td>
-      <td>${memeSite(r, c) === true ? `<b>${esc(c.Ville)}</b>` : esc(c.Ville)} ${esc(String(c.CP || "").slice(0, 2))}</td><td>${esc(c.UAI_validee)}</td><td>${esc(c.Statut_catalogue)}</td>
-      <td>${pb.length ? '<span class="ko">✗</span> ' + esc(pb.map(x => /archiv/.test(x) ? "diplôme archivé" : "pas de session à la rentrée").join(" · ")) + `<div class="rien">${esc(texteRentree(c))}</div>` : '<span class="ok">✓</span> publiable'}</td>
-      <td><button class="btn petit vert" data-choix="${esc(c.Cle_ME)}">C'est celle-ci</button></td></tr>`;
+      <div class="rien">${esc(c.Formateur_RS)}${c.Gestionnaire_RS && c.Gestionnaire_RS !== c.Formateur_RS ? " · gest. " + esc(c.Gestionnaire_RS) : ""}${c.UAI_validee ? " · " + esc(c.UAI_validee) : ""}${c.Statut_catalogue ? " · catalogue : " + esc(c.Statut_catalogue) : ""}
+        · ${pb.length ? '<span class="ko">✗</span> ' + esc(pb.map(x => /archiv/.test(x) ? "diplôme archivé" : "pas de session à la rentrée").join(" · ")) + " (" + esc(texteRentree(c)) + ")" : `<span class="ok">✓</span> publiable pour ${rentreeCible()}`}
+        · <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button></div>
+      ${(a => a.length ? `<div class="mention-export" title="${esc(conseilMemeExport(r, a))}">${ico("alerte")} Aussi rattachée à : ${esc(a.map(decrireCourt).join(", "))}</div>` : "")(autresRattaches(c.Cle_ME, r.id))}</div>`;
   };
   const pop = nouvellePop("pop-fiche");
   pop.innerHTML = `<div class="fiche-tete"><b>Retrouver dans l'export Carif-Oref — ${esc(r.Etablissement)} · ${esc(r.Formation)}</b><button class="btn gris petit" id="pop-fermer">Fermer</button></div>
@@ -1254,10 +1290,10 @@ function rapprocher(id, recherche) {
     ${lie ? `<p>Actuellement rapprochée de : <b>${esc(lie.Libelle_formation)}</b> — ${esc(lie.Formateur_RS)} (${esc(lie.Ville)}) <button class="btn-lien" data-lignes="${esc(lie.Cle_ME)}">Lignes de l'export ▸</button></p>` : ""}
     <div class="ligne-recherche"><input id="rappro-q" placeholder="Chercher dans l'export : organisme, ville, intitulé…" value="${esc(recherche || "")}">
       <button class="btn petit" id="rappro-chercher">Chercher</button></div>
-    ${liste.length ? `<table class="comp rappro"><tr><th>Formation de l'export</th><th>Ville</th><th>UAI</th><th>Catalogue</th><th>Rentrée ${rentreeCible()}</th><th></th></tr>${liste.map((x, i) => ligne(x.c) + (probable && i === 0 && liste.length > 1 ? `<tr class="separateur"><td colspan="6">Autres formations proposées</td></tr>` : "")).join("")}</table>`
+    ${liste.length ? `<div class="cartes-p">${liste.map((x, i) => ligne(x.c) + (probable && i === 0 && liste.length > 1 ? `<div class="separateur-p">Autres formations proposées</div>` : "")).join("")}</div>`
       : `<p class="rien">Aucune formation proposée : cherchez par nom d'organisme ou de ville.</p>`}
     <div class="pop-btns"><button class="btn rouge" data-choix="ABSENTE">Elle n'est pas dans l'export</button>${r.Cle_carif ? `<button class="btn gris" data-choix="">Annuler le rapprochement</button>` : ""}
-      ${liste.length ? `<button class="btn gris" id="rappro-xlsx">⤓ Lignes de l'export (.xlsx)</button>` : ""}</div>`;
+      ${liste.length ? `<button class="btn gris" id="rappro-xlsx">${ico("telecharger")} Lignes de l'export (.xlsx)</button>` : ""}</div>`;
   placer(pop, null);
   const fer = document.getElementById("pop-fermer"); if (fer) fer.addEventListener("click", fermerPop);
   const q = document.getElementById("rappro-q"), go = () => rapprocher(id, q ? q.value : "");
@@ -1307,7 +1343,7 @@ function ouvrirAjout(etab) {
     const el = document.getElementById("aj-etab"), z = document.getElementById("aj-ferm");
     if (!el || !z) return;
     const t = avertissementFermetures(el.value);
-    z.textContent = t; z.hidden = !t;
+    z.innerHTML = t ? ico("alerte") + " " + esc(t) : ""; z.hidden = !t;
   };
   // formations saisies déjà ouvertes pour cet établissement
   const avertDoublon = () => {
@@ -1335,8 +1371,8 @@ function ouvrirAjout(etab) {
     // une formation déjà suivie pour cet établissement (même intitulé) n'est pas ajoutée une seconde fois
     const dejaSuivies = new Set(ROWS.filter(r => norm(r.Etablissement) === norm(e)).map(r => norm(r.Formation)));
     const forms = saisies.filter((f, i) => !dejaSuivies.has(norm(f)) && saisies.findIndex(x => norm(x) === norm(f)) === i);
-    if (e && saisies.length && !forms.length) { alert("Ces formations sont déjà dans le suivi pour cet établissement."); return; }
-    if (!e || !forms.length) { alert("Indiquez l'établissement et au moins une formation."); return; }
+    if (e && saisies.length && !forms.length) { avertir("Déjà suivies", "Ces formations sont déjà dans le suivi pour cet établissement."); return; }
+    if (!e || !forms.length) { avertir("Il manque une information", "Indiquez l'établissement et au moins une formation."); return; }
     const lieu = v("aj-lieu").trim(), date = depuisInput(v("aj-date")) || aujourdhui();
     const contact = { Contact_nom: v("aj-cnom").trim() || null, Contact_tel: v("aj-ctel").trim() || null, Contact_email: v("aj-cmail").trim() || null };
     fermerPop(); ouverts.add(norm(e));
@@ -1357,9 +1393,9 @@ function contactDe(etab) {
 }
 function contactHtml(c, vide) {
   const p = [];
-  if (c.nom) p.push("👤 " + esc(c.nom));
-  if (c.tel) p.push(`☎ <a href="tel:${esc(c.tel.replace(/\s/g, ""))}">${esc(c.tel)}</a>`);
-  if (c.email) p.push(`✉ <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`);
+  if (c.nom) p.push(ico("user") + " " + esc(c.nom));
+  if (c.tel) p.push(`${ico("tel")} <a href="tel:${esc(c.tel.replace(/\s/g, ""))}">${esc(c.tel)}</a>`);
+  if (c.email) p.push(`${ico("mail")} <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`);
   return p.length ? p.join(" · ") : (vide || "");
 }
 
@@ -1532,7 +1568,7 @@ function preparerMail(etab, idsChoisis, ancre) {
     ${champsValidation(email)}
     <div><span class="rien">Formations à inclure (une fiche par formation, déjà pré-remplie) :</span>
       ${candidats.map(r => `<label class="case"><input type="checkbox" value="${r.id}" ${choisis.has(r.id) ? "checked" : ""}> ${esc(r.Formation)}${r.Lien_envoye ? ` <span class="rien">(déjà envoyée le ${dateCourte(r.Lien_envoye)})</span>` : ""}</label>`).join("")}</div>
-    <div class="pop-btns"><button class="btn" id="m-ok">✉ Préparer le mail</button><button class="btn gris" id="m-date">Déjà envoyé autrement : noter la date</button></div>
+    <div class="pop-btns"><button class="btn" id="m-ok">${ico("mail")} Préparer le mail</button><button class="btn gris" id="m-date">Déjà envoyé autrement : noter la date</button></div>
     <p class="rien">Le mail s'ouvre dans votre messagerie, prêt à partir : relisez-le et cliquez « Envoyer ». L'étape « Lien envoyé » est cochée à aujourd'hui ;
       si le mail est transmis à l'établissement plus tard (après validation), cliquez sur la case pour corriger la date.</p>`;
   placer(pop, ancre);
@@ -1541,7 +1577,7 @@ function preparerMail(etab, idsChoisis, ancre) {
   if (dt) dt.addEventListener("click", async () => { const l = ids(); fermerPop(); if (l.length) await bulkMaj(l, { Lien_envoye: aujourdhui() }); });
   if (ok) ok.addEventListener("click", async () => {
     const l = ids();
-    if (!l.length) { alert("Cochez au moins une formation."); return; }
+    if (!l.length) { avertir("Aucune formation cochée", "Cochez au moins une formation."); return; }
     const rows = l.map(id => ROWS.find(r => r.id === id));
     const lien = r => r.Lien_fiche || (PARAM.URL_formulaire || "") + "?Code=" + encodeURIComponent(r.Code || "");
     const objet = `Référencement Parcoursup en apprentissage - fiche de renseignement - ${etab}`;
@@ -1614,7 +1650,7 @@ function voirFiche(id) {
       <p class="rien">Formation trouvée : ${esc(c.Libelle_formation)} — ${esc(c.Formateur_RS)} (${esc(c.Ville)}) · catalogue général : ${esc(c.Statut_catalogue)}
         · <button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">Lignes de l'export ▸</button>
         · <button class="btn-lien" id="fiche-rappro" title="Si la formation retrouvée n'est pas la bonne">changer la formation de l'export</button></p>
-      ${(a => a.length ? `<p class="mention-export" title="${esc(conseilMemeExport(r, a))}">⚠ Aussi rattachée à : ${esc(a.map(decrireCourt).join(", "))}</p>` : "")(autresRattaches(c.Cle_ME, r.id))}`
+      ${(a => a.length ? `<p class="mention-export" title="${esc(conseilMemeExport(r, a))}">${ico("alerte")} Aussi rattachée à : ${esc(a.map(decrireCourt).join(", "))}</p>` : "")(autresRattaches(c.Cle_ME, r.id))}`
       : `<p class="rien">${CATALOGUE.length ? `Formation non trouvée dans l'export : vérifier les codes (SIRET, UAI, RNCP, code diplôme) ou la déclaration au Carif-Oref.
         <button class="btn-lien" id="fiche-rappro">Retrouver</button>` : "Aucun export Carif-Oref importé."}</p>`}
     <h3>Ma vérification</h3>
@@ -1772,7 +1808,7 @@ function tableLignes(lignes) {
 
 // Bouton « Lignes de l'export » : affiche ou masque les lignes sous la formation (ligne de tableau ou paragraphe)
 async function basculerLignes(bouton) {
-  const cle = bouton.dataset.lignes, hote = bouton.closest("tr") || bouton.closest("p");
+  const cle = bouton.dataset.lignes, hote = bouton.closest("tr") || bouton.closest(".carte-p") || bouton.closest("p");
   if (!hote) return;
   const suivant = hote.nextElementSibling;
   if (suivant && suivant.dataset.lignesDe === cle) { suivant.remove(); bouton.textContent = bouton.textContent.replace(/[▸▾]\s*$/, "▸"); return; }
@@ -2002,8 +2038,8 @@ if (typeof window !== "undefined") {
       ev.preventDefault();
       if (/\.(xlsb|xlsx|xls|csv)$/i.test(f.name)) importerExport(f);
     });
-    document.addEventListener("click", () => fermerPop());
-    document.addEventListener("keydown", ev => { if (ev.key === "Escape") fermerPop(); });
+    // un clic à côté ferme les menus ; les fenêtres (fond assombri) se ferment par leur bouton, ✕ ou Échap (ui.js)
+    document.addEventListener("click", () => { if (!fenetreOuverte()) fermerPop(); });
 
     if (window.grist && window.self !== window.top) {
       grist.ready({ requiredAccess: "full" });

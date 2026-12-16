@@ -221,8 +221,8 @@ async function exporterPdf() {
     const j = maintenant.toISOString().slice(0, 10);
     doc.save(`suivi-${{ demandes: "nouvelles-demandes", ouvertes: "formations-ouvertes", controle: "controle-affichage" }[onglet]}-${j}.pdf`);
   } catch (e) {
-    alert("Export PDF impossible : " + (e && e.message || e));
+    avertir("Export PDF impossible", String(e && e.message || e));
   } finally {
-    if (bouton) { bouton.disabled = false; bouton.textContent = "⤓ PDF"; }
+    if (bouton) { bouton.disabled = false; bouton.innerHTML = ico("telecharger") + " PDF"; }
   }
 }

@@ -7,11 +7,12 @@
 <script src="https://docs.getgrist.com/grist-plugin-api.js" defer></script>
 <script src="lib/xlsx.full.min.js" defer></script>
 <script src="regles.js?v=1" defer></script>
-<script src="controle.js?v=13" defer></script>
-<script src="notes.js?v=9" defer></script>
-<script src="pdf.js?v=13" defer></script>
-<script src="fermetures.js?v=2" defer></script>
-<script src="suivi.js?v=80" defer></script>
+<script src="ui.js?v=1" defer></script>
+<script src="controle.js?v=14" defer></script>
+<script src="notes.js?v=10" defer></script>
+<script src="pdf.js?v=14" defer></script>
+<script src="fermetures.js?v=3" defer></script>
+<script src="suivi.js?v=81" defer></script>
 <style>
   :root {
     --bg: #f6f6f6; --card: #ffffff; --text: #1e1e1e; --muted: #666; --line: #e5e5e5;
@@ -27,6 +28,8 @@
   .meta .sur { color: var(--muted); font-weight: 400; }
   h1 small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 2px; }
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; }
+  #kpis { margin: 12px 24px 0; } #kpis:empty { display: none; }
+  .actions-tete { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .kpi { background: var(--grey-bg); border-radius: 8px; padding: 8px 14px; text-align: center; min-width: 92px; }
   .kpi b { display: block; font-size: 20px; }
   .kpi span { font-size: 12px; color: var(--muted); }
@@ -296,26 +299,91 @@
   ul.notes li .n-texte { white-space: pre-wrap; display: block; }
   ul.notes .n-actions { float: right; font-weight: 400; } ul.notes .n-actions .btn-lien { font-size: 11.5px; }
   ul.notes .n-edit { width: 100%; font: inherit; padding: 6px; border: 1px solid #cfd5df; border-radius: 6px; margin-top: 4px; }
+  /* lot ergonomie : pictogrammes, fenêtres, dialogues, frise, menus, légende, cartes, largeur réduite */
+  .ico { vertical-align: -2px; flex: none; }
+  .voile { position: fixed; inset: 0; background: rgba(22, 22, 50, .38); z-index: 30; }
+  .cadre { position: fixed; z-index: 31; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); display: flex; }
+  .cadre > .pop.modale { position: relative; top: auto !important; left: auto !important; max-height: calc(100vh - 24px); overflow: auto; padding-right: 44px; max-width: calc(100vw - 24px); }
+  .cadre:has(.fiche-tete) .cadre-x { display: none; } .cadre > .pop.modale:has(.fiche-tete) { padding-right: 14px; }
+  .cadre-x { position: absolute; top: 9px; right: 10px; z-index: 2; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--grey-bg); color: #444; cursor: pointer; font-size: 14px; }
+  .cadre-x:hover { background: #e3e6ee; }
+  .dlg-voile { z-index: 40; }
+  .dlg { position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
+    background: var(--card); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.25); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .dlg p { margin: 0; color: #333; font-size: 13.5px; line-height: 1.45; } .dlg .dlg-champ { font: inherit; padding: 8px 10px; border: 1px solid #cfd5df; border-radius: 6px; }
+  .pop-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+  .pop-menu .item .ico { margin-right: 4px; }
+  /* frise des étapes */
+  .suivi-etapes td.etapes, .suivi-etapes th.etapes { width: 150px; white-space: nowrap; }
+  .frise { display: flex; align-items: center; gap: 0; }
+  .frise .point { width: 14px; height: 14px; margin: 0; border-radius: 50%; border: 0; background: #d5d9e1; position: relative; cursor: pointer; flex: none; }
+  .frise .point + .point { margin-left: 6px; }
+  .frise .point + .point::before { content: ""; position: absolute; right: 100%; top: 6px; width: 6px; height: 2px; background: #d5d9e1; }
+  .frise .point.done { background: var(--green); } .frise .point.ko { background: var(--red); }
+  .frise .point.cur { background: #fff; box-shadow: inset 0 0 0 3px #f5a000; }
+  .frise .point:hover { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .frise-lib { display: block; font-size: 11.5px; margin-top: 5px; } .frise-lib .ko { color: var(--red); } .frise-lib .cur { color: var(--amber); } .frise-lib .ok { color: var(--green); }
+  .suivi-etapes .action span.pill { display: inline-block; margin: 2px 0 1px; }
+  .suivi-etapes .action .act { display: flex; align-items: center; gap: 6px; margin-top: 6px; } .suivi-etapes .action .act .menu-f { margin: 0 0 0 auto; }
+  /* panneaux repliables */
+  .replie-tete { cursor: pointer; user-select: none; } .replie-tete .chev { font-size: 11px; width: 12px; }
+  .panneau.replie { padding-bottom: 4px; } .panneau.replie > :not(h2) { display: none; } .panneau.replie h2 { margin-bottom: 8px; }
+  /* légende */
+  .legende { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 8px 24px 0; font-size: 11.5px; color: var(--muted); }
+  .legende .pill { font-size: 11px; padding: 0 8px; } .legende .lg-sep { margin-left: 6px; }
+  .lg-pt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #d5d9e1; margin-right: 4px; vertical-align: -1px; }
+  .lg-pt.done { background: var(--green); } .lg-pt.ko { background: var(--red); } .lg-pt.cur { background: #fff; box-shadow: inset 0 0 0 2.5px #f5a000; }
+  .lg-pt.c-afaire { background: #cfd3da; } .lg-pt.c-encours { background: transparent; box-shadow: inset 0 0 0 2px #cfd3da; }
+  /* propositions de l'export en cartes */
+  .cartes-p { display: flex; flex-direction: column; gap: 8px; }
+  .carte-p { border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; background: var(--card); }
+  .carte-p.probable { border-color: #9fd3ae; background: #f5fbf7; } .carte-p.choisi { box-shadow: inset 3px 0 0 var(--green); } .carte-p.ecartee { opacity: .62; }
+  .cp-tete { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; } .cp-tete .btn { flex: none; }
+  .cp-ville { text-transform: uppercase; font-size: 12.5px; }
+  .carte-p .rien { margin-top: 2px; font-size: 12px; } .carte-p .rien .btn-lien { font-size: 12px; }
+  .separateur-p { color: var(--muted); font-size: 12px; padding: 4px 2px 0; border-top: 1px dashed var(--line); margin-top: 4px; }
+  /* largeur réduite (Grist avec le panneau latéral ouvert) : mode compact automatique */
+  @media (max-width: 1000px) {
+    header { padding: 12px 16px; } #kpis, .onglets, .legende { margin-left: 16px; margin-right: 16px; } .legende { padding-left: 16px; padding-right: 16px; margin: 0; }
+    .bar, .panneaux { padding-left: 16px; padding-right: 16px; } main { padding-left: 16px; padding-right: 16px; }
+    .etab-head.ligne { grid-template-columns: 22px 1fr 30px; row-gap: 6px; }
+    .etab-head.ligne .tags { grid-column: 2 / 4; grid-row: 2; justify-content: flex-start; flex-wrap: wrap; }
+    .etab-head.ligne .menu-etab { grid-column: 3; grid-row: 1; }
+    .liste-demandes tr:first-child { display: none; }
+    .liste-demandes tr.ligne-f { display: grid; grid-template-columns: auto 1fr; border-bottom: 1px solid #eee; }
+    .liste-demandes tr.ligne-f td { border-bottom: 0; }
+    .liste-demandes tr.ligne-f td.f-nom { grid-column: 1 / -1; min-width: 0; padding-bottom: 2px; }
+    .liste-demandes tr.ligne-f td.etapes { width: auto; padding-top: 4px; }
+    .liste-demandes tr.ligne-f td.action { width: auto; padding-top: 4px; }
+    .etab .liste-ouvertes { table-layout: auto; }
+    .etab .liste-ouvertes tr:first-child { display: none; }
+    .liste-ouvertes tr.ligne-o { display: grid; grid-template-columns: minmax(0, 1.4fr) auto auto minmax(0, 1fr); border-bottom: 1px solid #eee; }
+    .liste-ouvertes tr.ligne-o td { border-bottom: 0; } .liste-ouvertes tr.ligne-o td.f-nom { grid-column: 1 / -1; min-width: 0; padding-bottom: 2px; }
+    .ajout-ligne { padding-left: 16px; }
+  }
 </style>
 </head>
 <body>
 <header>
   <div><h1>Suivi des référencements en apprentissage</h1>
     <div class="sous-entete"><span id="sous-titre">Chargement…</span>
-      <button class="btn-lien" id="importer" title="Ouvre la page CAP Métiers pour télécharger l'export Apprentissage">↻ importer le nouvel export Carif-Oref</button></div></div>
-  <div class="kpis" id="kpis"></div>
+      <button class="btn-lien" id="importer" title="Ouvre la page CAP Métiers pour télécharger l'export Apprentissage"><svg class="ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.1 8.3A5.1 5.1 0 1 1 11.6 4.6"/><path d="M13.1 2.3v3h-3"/></svg> importer le nouvel export Carif-Oref</button></div></div>
+  <div class="actions-tete">
+    <button class="btn-nouveau" id="nouveau">+ Nouvelle demande</button>
+    <button class="btn-pdf" id="voir-fermetures" title="Formations fermées sur Parcoursup : consulter, importer le fichier"><svg class="ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.3l6.1 10.9H1.9z"/><path d="M8 6.6v3M8 11.3v.1"/></svg> Fermetures</button>
+    <button class="btn-pdf" id="export-pdf" title="Exporter en PDF le tableau affiché (filtre et recherche compris)"><svg class="ico" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2v8M4.9 7.2L8 10.3l3.1-3.1M2.6 13.4h10.8"/></svg> PDF</button>
+    <input type="file" id="fichier-export" accept=".xlsb,.xlsx,.xls,.csv" hidden>
+  </div>
 </header>
 <div id="bandeaux"></div>
 <div class="onglets" id="onglets"></div>
+<div class="kpis" id="kpis"></div>
 <div class="panneaux" id="panneaux"></div>
 <div class="bar">
   <input id="q" type="search" placeholder="Rechercher : établissement, formation, site, n° Parcoursup, contact…">
   <span id="chips" class="chips"></span>
-  <button class="btn-pdf" id="voir-fermetures" title="Formations fermées sur Parcoursup : consulter, importer le fichier">⚠ Fermetures</button>
-  <button class="btn-pdf" id="export-pdf" title="Exporter en PDF le tableau affiché (filtre et recherche compris)">⤓ PDF</button>
-  <button class="btn-nouveau" id="nouveau">+ Nouvelle demande</button>
-  <input type="file" id="fichier-export" accept=".xlsb,.xlsx,.xls,.csv" hidden>
 </div>
+<div class="legende" id="legende"></div>
 <main id="liste"></main>
 </body>
 </html>

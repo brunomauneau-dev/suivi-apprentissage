@@ -94,12 +94,12 @@ function ouvrirNotes(id) {
         if (DEMO) n.Texte = texte; else await actions([["UpdateRecord", "Notes", nid, { Texte: texte }]]);
         if (DEMO) rendre(); else await charger();
         ouvrirNotes(id);
-      } catch (e) { sv.disabled = false; alert("Échec de la modification : " + (e && e.message || e)); }
+      } catch (e) { sv.disabled = false; avertir("Échec de la modification", String(e && e.message || e)); }
     });
   }));
   pop.querySelectorAll("[data-n-suppr]").forEach(b => b.addEventListener("click", async () => {
     const nid = Number(b.dataset.nSuppr);
-    if (!confirm("Supprimer cette note ?")) return;
+    if (!(await confirmer("Supprimer cette note ?", "", "Supprimer", true))) return;
     try {
       // supprimer l'ancien commentaire repris efface aussi le commentaire d'origine, sinon il serait repris de nouveau
       const n = NOTES.find(x => x.id === nid), reprise = n && n.Reprise;
@@ -107,7 +107,7 @@ function ouvrirNotes(id) {
       else await actions([["RemoveRecord", "Notes", nid], ...(reprise ? [["UpdateRecord", "Suivi", id, { Commentaire: "" }]] : [])]);
       if (DEMO) rendre(); else await charger();
       ouvrirNotes(id);
-    } catch (e) { alert("Échec de la suppression : " + (e && e.message || e)); }
+    } catch (e) { avertir("Échec de la suppression", String(e && e.message || e)); }
   }));
   const ok = document.getElementById("n-ok");
   if (ok) ok.addEventListener("click", async () => {
@@ -123,7 +123,7 @@ function ouvrirNotes(id) {
       ouvrirNotes(id);
     } catch (e) {
       ok.disabled = false;
-      alert("Échec de l'enregistrement de la note : " + (e && e.message || e));
+      avertir("Échec de l'enregistrement de la note", String(e && e.message || e));
     }
   });
 }
