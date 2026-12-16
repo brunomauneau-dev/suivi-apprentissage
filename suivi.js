@@ -539,10 +539,9 @@ const LEGENDES = {
     + LEG("warn", "À retrouver", "à rapprocher de l'export") + LEG("wait", "Non publiable", "décision du SAIO"),
   controle: LEGPT("c-afaire", "à contrôler") + LEGPT("c-encours", "demande en cours") + LEGPT("done", "conforme") + LEGPT("cur", "à surveiller ou à compléter") + LEGPT("ko", "non conforme"),
 };
+// Établissements dépliés à la main ; tous sont repliés par défaut (une recherche les déplie)
 const ouverts = new Set();
-// Établissements repliés à la main : un établissement avec quelque chose à faire au SAIO (ou à retrouver) s'ouvre sinon de lui-même
-const fermes = new Set();
-const estOuvert = (g, q, aFaire) => !!q || ouverts.has(g.cle) || (aFaire > 0 && !fermes.has(g.cle));
+const estOuvert = (g, q) => !!q || ouverts.has(g.cle);
 // recherche : établissement, formation, site, n° Parcoursup, code de suivi, contact (même règle à l'écran, dans le contrôle et dans le PDF)
 const correspondRecherche = (etab, r, q) => [etab, r.Formation, r.Lieu, r.g_ta_cod, r.Code, r.Contact_nom, r.Contact_email].some(v => norm(v).includes(q));
 // « 3 formations », ou « 2 formations sur 10 » quand le filtre ou la recherche en masquent
@@ -736,7 +735,7 @@ function panneaux(groupes, attentes) {
           <td class="nb">${ts.length}</td>
           <td class="actions">${ts.length === 1 && ts[0].f.fiche ? `<button class="btn petit" data-fiche="${ts[0].f.r.id}">Voir la fiche</button>`
             : ts.length === 1 && ts[0].f.rappro ? `<button class="btn petit" data-rappro="${ts[0].f.r.id}">Retrouver</button>`
-            : `<button class="btn petit gris" data-voir-saio="${esc(k)}">Afficher</button>`}</td></tr>`;
+            : `<button class="btn petit gris" data-voir-saio="${esc(k)}" data-etabs="${esc(JSON.stringify(etabs.map(norm)))}">Afficher</button>`}</td></tr>`;
       }).join("")}</table></section>` : "";
   pan.classList.toggle("simple", !secAttente || !secSaio);
   pan.innerHTML = (secSaio ? "" : `<div class="ok-ligne">✓ Rien à faire au SAIO pour le moment.</div>`) + secAttente + secSaio;
@@ -756,6 +755,8 @@ function panneaux(groupes, attentes) {
     filtre = b.dataset.voirFiltre; recherche = ""; const q = document.getElementById("q"); if (q) q.value = ""; versListe();
   }));
   pan.querySelectorAll("[data-voir-saio]").forEach(b => b.addEventListener("click", () => {
+    // les établissements concernés par cette action se déplient (les autres restent repliés)
+    try { JSON.parse(b.dataset.etabs || "[]").forEach(c => ouverts.add(c)); } catch (e) { /* liste illisible */ }
     filtre = "saio"; recherche = ""; const q = document.getElementById("q"); if (q) q.value = ""; versListe();
   }));
   pan.querySelectorAll("[data-voir-etab]").forEach(b => b.addEventListener("click", () => {
@@ -943,7 +944,7 @@ function menuEtab(etab, ancre, demandes) {
 function brancher(zone) {
   zone.querySelectorAll(".etab-head").forEach(h => h.addEventListener("click", () => {
     const s = h.parentElement; s.classList.toggle("open");
-    if (s.classList.contains("open")) { ouverts.add(s.dataset.cle); fermes.delete(s.dataset.cle); } else { ouverts.delete(s.dataset.cle); fermes.add(s.dataset.cle); }
+    if (s.classList.contains("open")) { ouverts.add(s.dataset.cle); } else { ouverts.delete(s.dataset.cle); }
   }));
   zone.querySelectorAll("[data-etape]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); ouvrirEtape(b, Number(b.dataset.id), Number(b.dataset.etape)); }));
   zone.querySelectorAll("[data-com]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); ouvrirNotes(Number(b.dataset.com)); }));

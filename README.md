@@ -88,7 +88,7 @@ scolaire de campagne (« Ouverte en 2025-2026 sur Parcoursup »).
 - Chiffres clés sous les onglets ; « + Nouvelle demande », « Fermetures » et « PDF » dans l'en-tête ; légende des couleurs sous les filtres.
 - Nouvelles demandes : une frise de 7 points par formation (vert fait, orange en cours, rouge à corriger, gris à venir ; un clic ouvre
   l'étape) et l'étape en cours en toutes lettres ; un seul bouton principal dans « Prochaine action », le reste dans le menu « ⋯ » de la ligne.
-- Panneaux « En attente » et « À faire au SAIO » repliables (mémorisé) ; un établissement avec quelque chose à faire s'ouvre de lui-même.
+- Panneaux « En attente » et « À faire au SAIO » repliables (mémorisé) ; les établissements sont repliés par défaut (le chiffre « à faire au SAIO » reste visible dans leur en-tête).
 - Fenêtres au centre sur fond assombri, fermées par leur bouton, ✕ ou Échap (un clic à côté ne fait plus perdre une saisie) ;
   questions (renommer, supprimer, campagne des fermetures) dans des fenêtres de l'outil (`ui.js`), pictogrammes dessinés.
 - « Retrouver » : une carte par proposition, indices d'abord, « C'est celle-ci » à droite.
