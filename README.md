@@ -93,7 +93,7 @@ scolaire de campagne (« Ouverte en 2025-2026 sur Parcoursup »).
 - Fenêtres au centre sur fond assombri, fermées par leur bouton, ✕ ou Échap (un clic à côté ne fait plus perdre une saisie) ;
   questions (renommer, supprimer, campagne des fermetures) dans des fenêtres de l'outil (`ui.js`), pictogrammes dessinés.
 - « Retrouver » : une carte par proposition, indices d'abord, « C'est celle-ci » à droite.
-- Largeur réduite (Grist avec le panneau latéral ouvert) : mise en page compacte automatique ; sur grand écran, contenu limité à environ 1 400 px et centré.
+- Largeur réduite (Grist avec le panneau latéral ouvert) : mise en page compacte automatique ; sur grand écran, contenu limité à environ 1 800 px et centré. Un panneau replié (« En attente des établissements », « À faire au SAIO ») se réduit à son titre et l'autre prend toute la largeur.
 - Chaque ligne de demande commence par l'action à faire, en gras ; la catégorie est en petit dessous et un bord coloré à gauche
   donne l'état (orange à faire au SAIO, gris en attente, vert publiable, vert pâle publiée, gris foncé non publiable).
   Une formation publiée n'affiche que « Publiée » et sa date (la fiche est dans le menu ⋯).
