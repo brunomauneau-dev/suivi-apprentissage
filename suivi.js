@@ -539,10 +539,9 @@ const LEGENDES = {
     + LEG("warn", "À retrouver", "à rapprocher de l'export") + LEG("wait", "Non publiable", "décision du SAIO"),
   controle: LEGPT("c-afaire", "à contrôler") + LEGPT("c-encours", "demande en cours") + LEGPT("done", "conforme") + LEGPT("cur", "à surveiller ou à compléter") + LEGPT("ko", "non conforme"),
 };
+// Établissements dépliés à la main ; tous sont repliés par défaut (une recherche les déplie)
 const ouverts = new Set();
-// Établissements repliés à la main : un établissement avec quelque chose à faire au SAIO (ou à retrouver) s'ouvre sinon de lui-même
-const fermes = new Set();
-const estOuvert = (g, q, aFaire) => !!q || ouverts.has(g.cle) || (aFaire > 0 && !fermes.has(g.cle));
+const estOuvert = (g, q) => !!q || ouverts.has(g.cle);
 // recherche : établissement, formation, site, n° Parcoursup, code de suivi, contact (même règle à l'écran, dans le contrôle et dans le PDF)
 const correspondRecherche = (etab, r, q) => [etab, r.Formation, r.Lieu, r.g_ta_cod, r.Code, r.Contact_nom, r.Contact_email].some(v => norm(v).includes(q));
 // « 3 formations », ou « 2 formations sur 10 » quand le filtre ou la recherche en masquent
@@ -578,11 +577,11 @@ function rendre() {
       ? tuile("parcoursup", "okc", n("parcoursup"), "publiables") + tuile("nonpub", "", n("nonpub"), "bloquées · Rafael") + tuile("saio", "warn", n("saio"), "à retrouver")
         + (n("refus") ? tuile("refus", "", n("refus"), "non publiables") : "")
       : tuile("saio", "warn", n("saio"), "à faire au SAIO") + tuile("attente", "", n("attente"), "en attente")
-        + tuile("publiable", "okc", toutes.filter(f => !f.historique && f.publiable).length, "publiables") + tuile("publie", "ok", n("publie"), "publiées");
+        + tuile("publiable", "okc", toutes.filter(f => !f.historique && f.publiable).length, "publiables") + tuile("publie", "ok", n("publie"), "publiées")
+        + (toutes.filter(f => !f.historique && f.cat_ === "refus").length ? tuile("refus", "", toutes.filter(f => !f.historique && f.cat_ === "refus").length, "non publiables") : "");
     kpis.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => { filtre = filtre === b.dataset.f ? "tous" : b.dataset.f; rendre(); }));
   }
   const nouv = document.getElementById("nouveau");
-  if (nouv) nouv.style.display = onglet === "demandes" ? "" : "none";
   const ban = document.getElementById("bandeaux");
   if (ban) ban.innerHTML = (DEMO ? `<div class="demo">Mode démonstration : données fictives (le widget n'est pas ouvert dans Grist).</div>` : "") +
     (!DEMO && !PARAM.URL_formulaire ? `<div class="banner">Le formulaire de fiche n'est pas encore publié : page « Formulaire fiche » → Publier, puis collez son adresse dans la page « Paramètres ». Les liens à envoyer se créeront alors tout seuls.</div>` : "");
@@ -636,14 +635,14 @@ function rendre() {
       // pastilles et nombre : seulement les formations affichées (filtre et recherche), « sur N » quand une partie est masquée
       const tot = g.formations.length, c = k => fs.filter(f => f.cat_ === k).length, pl = k => k > 1 ? "s" : "";
       const ok = c("parcoursup"), np = c("nonpub"), ar = c("saio"), ref = c("refus"), rv = fs.filter(f => raisonsRevoir(f.r, f.cat).length).length;
-      const tags = [rv ? `<span class="tag warn">${rv} à revoir</span>` : "", ar ? `<span class="tag warn">${ar} à retrouver</span>` : "", np ? `<span class="tag wait">${np} bloquée${pl(np)} · Rafael</span>` : "",
+      const tags = [rv ? `<span class="tag revoir" title="Rapprochements automatiques à vérifier">${rv} rapprochement${pl(rv)} à revoir</span>` : "", ar ? `<span class="tag warn">${ar} à retrouver</span>` : "", np ? `<span class="tag wait">${np} bloquée${pl(np)} · Rafael</span>` : "",
         ref ? `<span class="tag wait">${ref} non publiable${pl(ref)}</span>` : "",
         ok ? `<span class="tag ok">${ok} publiable${pl(ok)}</span>` : ""].join("");
       const ouvert = estOuvert(g, q, ar);
       return `<section class="etab${ouvert ? " open" : ""}" data-cle="${esc(g.cle)}">
         <div class="etab-head ligne"><span class="chev">▶</span>
           <div class="etab-name"><b>${esc(g.nom)}</b><span class="meta">${nbFormations(fs.length, tot)}</span></div>
-          <div class="tags">${(n => n >= 2 ? `<button class="btn petit" data-rappro-etab="${esc(g.cle)}" title="Rapprocher en un seul écran les formations à retrouver">Rapprocher les ${n} formations</button>` : "")(aRetrouver(tousGroupes.find(t => t.cle === g.cle) || g).length)}${tagF(g)}${tags}</div><button class="menu-etab" data-menu-etab="${esc(g.nom)}" title="Renommer, contact…">⋯</button></div>
+          <div class="tags">${(n => n >= 2 ? `<button class="btn petit gris" data-rappro-etab="${esc(g.cle)}" title="Rapprocher en un seul écran les formations à retrouver">Rapprocher les ${n} formations</button>` : "")(aRetrouver(tousGroupes.find(t => t.cle === g.cle) || g).length)}${tagF(g)}${tags}</div><button class="menu-etab" data-menu-etab="${esc(g.nom)}" title="Renommer, contact…">⋯</button></div>
         <div class="forms"><table class="liste-ouvertes">
           <tr><th>Formation</th><th>Retrouvée dans l'export</th><th>Diplôme</th><th>Session rentrée ${cible}</th><th>Statut</th></tr>
           ${fs.map(f => ligneOuverte(g, f)).join("")}</table></div>
@@ -736,7 +735,7 @@ function panneaux(groupes, attentes) {
           <td class="nb">${ts.length}</td>
           <td class="actions">${ts.length === 1 && ts[0].f.fiche ? `<button class="btn petit" data-fiche="${ts[0].f.r.id}">Voir la fiche</button>`
             : ts.length === 1 && ts[0].f.rappro ? `<button class="btn petit" data-rappro="${ts[0].f.r.id}">Retrouver</button>`
-            : `<button class="btn petit gris" data-voir-saio="${esc(k)}">Afficher</button>`}</td></tr>`;
+            : `<button class="btn petit gris" data-voir-saio="${esc(k)}" data-etabs="${esc(JSON.stringify(etabs.map(norm)))}">Afficher</button>`}</td></tr>`;
       }).join("")}</table></section>` : "";
   pan.classList.toggle("simple", !secAttente || !secSaio);
   pan.innerHTML = (secSaio ? "" : `<div class="ok-ligne">✓ Rien à faire au SAIO pour le moment.</div>`) + secAttente + secSaio;
@@ -756,6 +755,8 @@ function panneaux(groupes, attentes) {
     filtre = b.dataset.voirFiltre; recherche = ""; const q = document.getElementById("q"); if (q) q.value = ""; versListe();
   }));
   pan.querySelectorAll("[data-voir-saio]").forEach(b => b.addEventListener("click", () => {
+    // les établissements concernés par cette action se déplient (les autres restent repliés)
+    try { JSON.parse(b.dataset.etabs || "[]").forEach(c => ouverts.add(c)); } catch (e) { /* liste illisible */ }
     filtre = "saio"; recherche = ""; const q = document.getElementById("q"); if (q) q.value = ""; versListe();
   }));
   pan.querySelectorAll("[data-voir-etab]").forEach(b => b.addEventListener("click", () => {
@@ -797,6 +798,7 @@ function boutonPrincipal(f) {
   if (f.rappro) return `<button class="btn petit" data-rappro="${r.id}" title="Retrouver la formation dans l'export Carif-Oref">Retrouver</button>`;
   if (/^Envoyer le lien/.test(t)) return `<button class="btn petit" data-id="${r.id}" data-etape="1">${ico("mail")} Envoyer la fiche</button>`;
   if (f.publiable) return `<button class="btn petit vert" data-id="${r.id}" data-etape="6" title="À cocher après avoir publié au catalogue national">Publiée…</button>`;
+  if (f.cat_ === "publie") return ""; // publiée : « Voir la fiche » est dans le menu ⋯
   if (f.fiche) return `<button class="btn petit${f.cat_ === "saio" ? "" : " gris"}" data-fiche="${r.id}">Voir la fiche</button>`;
   return "";
 }
@@ -807,13 +809,15 @@ function ligneFormation(f) {
   if (r.Lien_Parcoursup) sous.push(`<a href="${esc(r.Lien_Parcoursup)}" target="_blank" rel="noopener">fiche Parcoursup</a>`);
   const couleur = { saio: "warn", attente: "wait", publie: "ok" }[f.cat_] || "wait";
   const titre = f.cat_ === "saio" ? "À faire au SAIO" : f.next.titre;
+  const publiee = f.cat_ === "publie" && !f.refus;
   const etiquette = f.publiable ? ` <span class="pill okc" title="Tous les contrôles sont bons : il reste à publier au catalogue national">Publiable</span>`
     : f.cat_ === "publie" ? ` <span class="pill ok">Publiée</span>` : "";
-  return `<tr class="ligne-f" data-id="${r.id}">
+  return `<tr class="ligne-f bord-${f.refus ? "refus" : f.publiable ? "okc" : couleur}" data-id="${r.id}">
     <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "(sans intitulé)")}</b>${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${ligneDoublon(f)}${noteRefusAvant(r)}${noteFermeture(r)}${resumeNotes(r)}</td>
     <td class="etapes">${frise(f)}</td>
-    <td class="action ${couleur}"><b>${esc(titre)}</b>${etiquette}<span>${esc(f.next.txt)}</span>
-      <div class="act">${boutonPrincipal(f)}<button class="menu-etab menu-f" data-menu-f="${r.id}" data-supprimable="1" title="Autres actions : fiche, décision, renommer, supprimer…">⋯</button></div></td></tr>`;
+    <td class="action ${couleur}">${publiee ? `<div class="act"><span class="pill ok">Publiée</span>${r.Publiee_le ? `<small class="gris">le ${new Date(r.Publiee_le * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC" })}</small>` : ""}`
+      : `<b class="quoi">${esc(f.next.txt || titre)}</b><small class="cat">${esc(f.next.txt ? titre : "")}</small>${etiquette}
+      <div class="act">${boutonPrincipal(f)}`}<button class="menu-etab menu-f" data-menu-f="${r.id}" data-supprimable="1" title="Autres actions : fiche, décision, renommer, supprimer…">⋯</button></div></td></tr>`;
 }
 
 // Demande d'une formation déjà ouverte : laquelle, et les deux suites possibles
@@ -822,9 +826,8 @@ function ligneDoublon(f) {
   const h = f.doublon[0];
   if (f.verifie) return `<div class="doublon-ligne gris" title="Déjà ouverte : ${esc(h.Formation)}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""}, vérifiée :
     <button class="btn-lien" data-voir-ouverte="${esc(h.Etablissement)}">voir</button> · <button class="btn-lien gris" data-annuler-verif="${f.r.id}">annuler</button></div>`;
-  return `<div class="doublon-ligne" title="Déjà ouverte : ${esc(h.Formation)}${f.doublonExport ? " — même formation de l'export" : " — intitulé correspondant"}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""} :
-    <button class="btn-lien" data-voir-ouverte="${esc(h.Etablissement)}">voir</button> · <button class="btn-lien" data-suppr-doublon="${f.r.id}">supprimer la demande</button>
-    · <button class="btn-lien gris" data-pas-doublon="${f.r.id}">ce n'est pas la même</button></div>`;
+  return `<div class="doublon-ligne" title="Déjà ouverte : ${esc(h.Formation)}${f.doublonExport ? " — même formation de l'export" : " — intitulé correspondant"}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""} ·
+    <button class="btn-lien" data-voir-ouverte="${esc(h.Etablissement)}">voir</button></div>`;
 }
 
 // Onglet « Formations ouvertes » : ce qui compte pour la nouvelle campagne
@@ -835,16 +838,16 @@ function ligneOuverte(g, f) {
     pub + (estBasculee(r) ? " (demande d'une campagne précédente)" : "")].filter(Boolean);
   let export_, dip = "—", ses = "—";
   if (!CATALOGUE.length) export_ = `<span class="gris">export non importé</span>`;
-  else if (r.Cle_carif === "ABSENTE") export_ = `${ko} absente <button class="btn-lien" data-rappro="${r.id}">changer</button>`;
+  else if (r.Cle_carif === "ABSENTE") export_ = `${ko} absente · <button class="btn-lien" data-rappro="${r.id}">Retrouver</button>`;
   else if (!c) export_ = `<button class="btn petit" data-rappro="${r.id}">Retrouver</button>`;
   else {
-    export_ = `${ok} <button class="btn-lien noir" data-rappro="${r.id}" title="Changer la formation rapprochée">${esc(c.Formateur_RS || c.Libelle_formation)}</button><small>${esc(c.Ville || "")}${c.UAI_validee ? " · " + esc(c.UAI_validee) : ""}</small>`;
+    export_ = `${ok} <button class="btn-lien noir org-export" data-rappro="${r.id}" title="Changer la formation rapprochée">${esc(c.Formateur_RS || c.Libelle_formation)}</button> <small class="org-lieu">${esc(c.Ville || "")}${c.UAI_validee ? " · " + esc(c.UAI_validee) : ""}</small>`;
     dip = /archiv/i.test(c.Etat_diplome || "") ? `${ko} archivé` : c.Etat_diplome ? `${ok} valide` : "?";
     const d = debutsSessions(c), rok = rentreeOk(c), [a, b] = fenetreRentree();
     const bonne = d.find(x => x.t >= a && x.t <= b);
     ses = rok === false ? `${ko} ${d.length ? "dernière : " + d[d.length - 1].txt : "aucune pour " + rentreeCible()}` : rok ? `${ok} ${bonne ? bonne.txt : rentreeCible()}` : "?";
   }
-  if (c) export_ += `<button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">ligne de l'export ▸</button>`;
+  if (c) export_ += `<button class="btn-lien discret" data-lignes="${esc(c.Cle_ME)}">ligne de l'export ▸</button>`;
   const revoir = raisonsRevoir(r, c);
   if (revoir.length) export_ += `<div class="mention-export" title="Rapprochement à revoir : cliquez sur la formation de l'export pour en choisir une autre">${ico("alerte")} ${esc(revoir.join(" · "))}</div>`;
   const dem = demandesSur(r);
@@ -853,8 +856,7 @@ function ligneOuverte(g, f) {
   return `<tr class="ligne-o">
     <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "")}</b>${boutonMenuF(r, false)}${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${mentionDemande}${noteFermeture(r)}${resumeNotes(r)}</td>
     <td class="export">${export_}</td><td class="ck">${dip}</td><td class="ck">${ses}</td>
-    <td class="statut">${pastille(f)}<div>${f.refus ? `<button class="btn-lien gris" data-annuler-refus="${r.id}">annuler la décision</button>`
-      : `<button class="btn-lien gris" data-refus="${r.id}" title="La formation ne doit plus être publiée (fermeture, retrait demandé…)">Non publiable…</button>`}</div></td></tr>`;
+    <td class="statut">${pastille(f)}</td></tr>`;
 }
 
 async function renommerEtab(ancien) {
@@ -881,7 +883,11 @@ function menuFormation(id, ancre, supprimable) {
     f.verifie ? ["m-annul-verif", "Annuler « Vérifiée »", () => maj(id, { Deja_ouverte: null })] : null,
     f.refus ? ["m-annul-refus", "Annuler la décision « Non publiable »", () => maj(id, { Decision: null, Motif_decision: null, Decision_le: null })]
       : f.cat_ !== "publie" ? ["m-refus", "Non publiable…", () => jugerNonPubliable(id, ancre)] : null,
-  ].filter(Boolean) : [];
+  ].filter(Boolean) : f && f.historique ? [
+    ["m-rappro", f.cat ? "Changer la formation de l'export" : "Retrouver dans l'export", () => rapprocher(id)],
+    f.refus ? ["m-annul-refus", "Annuler la décision « Non publiable »", () => maj(id, { Decision: null, Motif_decision: null, Decision_le: null })]
+      : ["m-refus", "Non publiable…", () => jugerNonPubliable(id, ancre)],
+  ] : [];
   pop.innerHTML = items.map(([k, l]) => `<button class="item" id="${k}">${esc(l)}</button>`).join("") + (items.length ? `<hr>` : "")
     + `<button class="item" id="m-renom-f">✎ Renommer la formation</button>
     ${supprimable ? `<button class="item rouge" id="m-suppr-f">${ico("corbeille")} Supprimer la formation</button>` : ""}`;
@@ -943,7 +949,7 @@ function menuEtab(etab, ancre, demandes) {
 function brancher(zone) {
   zone.querySelectorAll(".etab-head").forEach(h => h.addEventListener("click", () => {
     const s = h.parentElement; s.classList.toggle("open");
-    if (s.classList.contains("open")) { ouverts.add(s.dataset.cle); fermes.delete(s.dataset.cle); } else { ouverts.delete(s.dataset.cle); fermes.add(s.dataset.cle); }
+    if (s.classList.contains("open")) { ouverts.add(s.dataset.cle); } else { ouverts.delete(s.dataset.cle); }
   }));
   zone.querySelectorAll("[data-etape]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); ouvrirEtape(b, Number(b.dataset.id), Number(b.dataset.etape)); }));
   zone.querySelectorAll("[data-com]").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); ouvrirNotes(Number(b.dataset.com)); }));
@@ -1374,7 +1380,7 @@ function ouvrirAjout(etab) {
     if (e && saisies.length && !forms.length) { avertir("Déjà suivies", "Ces formations sont déjà dans le suivi pour cet établissement."); return; }
     if (!e || !forms.length) { avertir("Il manque une information", "Indiquez l'établissement et au moins une formation."); return; }
     const lieu = v("aj-lieu").trim(), date = depuisInput(v("aj-date")) || aujourdhui();
-    const contact = { Contact_nom: v("aj-cnom").trim() || null, Contact_tel: v("aj-ctel").trim() || null, Contact_email: v("aj-cmail").trim() || null };
+    const contact = { Contact_nom: v("aj-cnom").trim() || null, Contact_tel: v("aj-ctel").trim() || null, Contact_email: nettoyerMail(v("aj-cmail")) || null };
     fermerPop(); ouverts.add(norm(e));
     const existants = ROWS.filter(r => norm(r.Etablissement) === norm(e)).map(r => r.id);
     if (existants.length && (contact.Contact_nom || contact.Contact_tel || contact.Contact_email)) await bulkMaj(existants, contact);
@@ -1383,11 +1389,13 @@ function ouvrirAjout(etab) {
 }
 
 // Contact d'un établissement (repris de n'importe laquelle de ses lignes)
+// « Nom <adresse> », « <adresse> » ou « mailto:adresse » : on garde l'adresse seule
+const nettoyerMail = v => { const t = String(v || "").trim(), m = /[^\s<>"';,:]+@[^\s<>"';,]+/.exec(t); return m ? m[0] : t; };
 function contactDe(etab) {
   const k = norm(etab), c = { nom: "", tel: "", email: "" };
   for (const r of ROWS) {
     if (norm(r.Etablissement) !== k) continue;
-    c.nom = c.nom || r.Contact_nom || ""; c.tel = c.tel || r.Contact_tel || ""; c.email = c.email || r.Contact_email || "";
+    c.nom = c.nom || r.Contact_nom || ""; c.tel = c.tel || r.Contact_tel || ""; c.email = c.email || nettoyerMail(r.Contact_email);
   }
   return c;
 }
@@ -1413,7 +1421,7 @@ function editerContact(etab, ancre) {
   if (ok) ok.addEventListener("click", async () => {
     const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
     const ids = ROWS.filter(r => norm(r.Etablissement) === norm(etab)).map(r => r.id);
-    const champs = { Contact_nom: v("c-nom") || null, Contact_tel: v("c-tel") || null, Contact_email: v("c-mail") || null };
+    const champs = { Contact_nom: v("c-nom") || null, Contact_tel: v("c-tel") || null, Contact_email: nettoyerMail(v("c-mail")) || null };
     fermerPop();
     await bulkMaj(ids, champs);
   });
@@ -1582,7 +1590,7 @@ function preparerMail(etab, idsChoisis, ancre) {
     const lien = r => r.Lien_fiche || (PARAM.URL_formulaire || "") + "?Code=" + encodeURIComponent(r.Code || "");
     const objet = `Référencement Parcoursup en apprentissage - fiche de renseignement - ${etab}`;
     const adr = await ouvrirMailValidation(pop, etab, objet, texteMailFiche(rows, contactDe(etab).nom, lien), htmlMailFiche(rows, contactDe(etab).nom, lien));
-    await bulkMaj(l, { Lien_envoye: aujourdhui(), ...(adr ? { Contact_email: adr } : {}) });
+    await bulkMaj(l, { Lien_envoye: aujourdhui(), ...(adr ? { Contact_email: nettoyerMail(adr) } : {}) });
   });
 }
 
@@ -1629,10 +1637,10 @@ function voirFiche(id) {
     ["État du diplôme", "", c.Etat_diplome || "inconnu (réimporter l'export)", !/archiv/i.test(c.Etat_diplome || "")],
     ["Début de session", "début attendu " + texteFenetre(), texteRentree(c), rentreeOk(c) !== false],
   ] : null;
-  const champ = (l, v) => `<div class="champ"><span>${esc(l)}</span><b>${esc(Array.isArray(v) ? v.filter(x => x !== "L").join(", ") : v === true ? "Oui" : v === false ? "Non" : v ?? "")}</b></div>`;
+  const champ = (l, v) => (v == null || v === "" || (Array.isArray(v) && !v.filter(x => x !== "L").length)) ? "" : `<div class="champ"><span>${esc(l)}</span><b>${esc(Array.isArray(v) ? v.filter(x => x !== "L").join(", ") : v === true ? "Oui" : v === false ? "Non" : v ?? "")}</b></div>`;
   const pop = nouvellePop("pop-fiche");
   pop.innerHTML = `<div class="fiche-tete"><b>Fiche de renseignement — ${esc(r.Formation)}</b><button class="btn gris petit" id="pop-fermer">Fermer</button></div>
-    <p class="rien">${esc(fi.Organisme)} · reçue le ${fi.Recu_le ? new Date(fi.Recu_le * 1000).toLocaleString("fr-FR") : "?"} · code ${esc(fi.Code)}</p>
+    <p class="rien">${esc(fi.Organisme)} · reçue le ${fi.Recu_le ? new Date(fi.Recu_le * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC" }) : "?"} · code ${esc(fi.Code)}</p>
     <div class="fiche-grille">
       <div><h3>Organisme</h3>${champ("Nom", fi.Organisme)}${fi.Appellation ? champ("Appellation", fi.Appellation) : ""}${champ("SIRET", fi.Siret)}
         ${champ("Certification", fi.Certification)}${champ("N° Qualiopi", fi.Num_Qualiopi)}${champ("Autre certification", fi.Certification_autre)}</div>
