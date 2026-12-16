@@ -35,8 +35,8 @@ Une nouvelle demande dont l'intitulé correspond à une formation du même étab
 (tous les mots utiles de l'intitulé demandé s'y retrouvent ; « BTS », « Titre professionnel », « Bac +2 »… sont ignorés)
 passe en « À faire au SAIO — Vérifier : déjà ouverte en 2025-2026 » (année scolaire de la campagne d'ouverture : d'après la date
 de publication, sinon la campagne précédente), tant que la fiche n'est pas reçue.
-Sous son nom : le n° Parcoursup de la formation ouverte, « voir », « supprimer la demande » ou « ce n'est pas la même »
-(colonne Suivi.Deja_ouverte = NON, créée automatiquement).
+Sous son nom : le n° Parcoursup de la formation ouverte et « voir » ; le menu ⋯ de la ligne propose « Ce n'est pas la formation
+déjà ouverte » (colonne Suivi.Deja_ouverte = NON, créée automatiquement) et « Supprimer la formation ».
 Le bouton « ✓ Vérifiée » (prochaine action) confirme que c'est bien la formation déjà ouverte : la demande sort des « à faire »
 (Deja_ouverte = OUI, « annuler » pour revenir en arrière) et reste visible avec le filtre « Tous », pastille « déjà ouverte ». La fiche n'est pas proposée à l'envoi par mail pour ces demandes.
 La fenêtre « + Nouvelle demande » le signale aussi pendant la saisie.
@@ -92,7 +92,15 @@ scolaire de campagne (« Ouverte en 2025-2026 sur Parcoursup »).
 - Fenêtres au centre sur fond assombri, fermées par leur bouton, ✕ ou Échap (un clic à côté ne fait plus perdre une saisie) ;
   questions (renommer, supprimer, campagne des fermetures) dans des fenêtres de l'outil (`ui.js`), pictogrammes dessinés.
 - « Retrouver » : une carte par proposition, indices d'abord, « C'est celle-ci » à droite.
-- Largeur réduite (Grist avec le panneau latéral ouvert) : mise en page compacte automatique.
+- Largeur réduite (Grist avec le panneau latéral ouvert) : mise en page compacte automatique ; sur grand écran, contenu limité à environ 1 400 px et centré.
+- Chaque ligne de demande commence par l'action à faire, en gras ; la catégorie est en petit dessous et un bord coloré à gauche
+  donne l'état (orange à faire au SAIO, gris en attente, vert publiable, vert pâle publiée, gris foncé non publiable).
+  Une formation publiée n'affiche que « Publiée » et sa date (la fiche est dans le menu ⋯).
+- Tuile « non publiables » quand il y en a ; « + Nouvelle demande » visible dans tous les onglets ; adresses mail affichées
+  et enregistrées sans chevrons (« Nom <adresse> » devient « adresse »).
+- Formations déjà ouvertes : « Non publiable… », « Changer la formation de l'export » et « Annuler la décision » dans le menu ⋯
+  de la ligne ; pastille « N rapprochements à revoir » (contour pointillé) ; « Rapprocher les N formations » en bouton secondaire.
+- Fiche : date de réception sans l'heure, champs vides masqués.
 
 ## Nouvelle campagne (septembre)
 
@@ -102,7 +110,7 @@ C'est calculé à l'affichage : rien n'est modifié dans Grist.
 
 ## Décision « Non publiable »
 
-Après expertise, « Non publiable… » (prochaine action, case Catalogue, ou colonne Statut d'une formation déjà ouverte) enregistre la décision avec un motif choisi dans une liste
+Après expertise, « Non publiable… » (menu ⋯ de la ligne, ou case Catalogue) enregistre la décision avec un motif choisi dans une liste
 et une précision libre (colonnes Suivi.Decision, Motif_decision, Decision_le, créées automatiquement). La demande sort des « à faire » :
 pastille « non publiable » dans l'en-tête, filtre « Non publiables », étapes neutres, plus d'envoi de fiche ni de contrôle d'affichage ;
 « annuler la décision » revient en arrière. Une demande ultérieure de la même formation (même établissement, intitulé correspondant)

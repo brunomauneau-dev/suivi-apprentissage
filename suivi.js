@@ -670,8 +670,8 @@ function rendre() {
         <div class="forms"><table class="liste-demandes suivi-etapes">
           <tr><th>Formation</th><th class="etapes" title="${esc(ETAPES.map((et, i) => (i + 1) + ". " + et.nom).join(" · "))}">Étapes</th><th>Prochaine action</th></tr>
           ${fs.map(ligneFormation).join("")}</table>
-          <div class="ajout-ligne">${aEnvoyer > 1 ? `<button class="btn petit" data-mail="${esc(g.nom)}">${ico("mail")} Envoyer ${aEnvoyer > 1 ? "les " + aEnvoyer + " fiches" : "la fiche"} par mail</button> &nbsp; `
-            : !aEnvoyer && aRenvoyer ? `<button class="btn petit gris" data-mail="${esc(g.nom)}">${ico("mail")} Renvoyer ${aRenvoyer > 1 ? "les fiches" : "la fiche"} par mail</button> &nbsp; ` : ""}
+          <div class="ajout-ligne">${aEnvoyer ? `<button class="btn petit" data-mail="${esc(g.nom)}">${ico("mail")} Envoyer ${aEnvoyer > 1 ? "les " + aEnvoyer + " fiches" : "la fiche"} par mail</button> &nbsp; `
+            : aRenvoyer ? `<button class="btn petit gris" data-mail="${esc(g.nom)}">${ico("mail")} Renvoyer ${aRenvoyer > 1 ? "les fiches" : "la fiche"} par mail</button> &nbsp; ` : ""}
             <button class="btn-lien" data-ajout="${esc(g.nom)}">+ Ajouter une formation pour ${esc(g.nom)}</button></div></div>
       </section>`;
     }).join("");
