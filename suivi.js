@@ -670,8 +670,8 @@ function rendre() {
         <div class="forms"><table class="liste-demandes suivi-etapes">
           <tr><th>Formation</th><th class="etapes" title="${esc(ETAPES.map((et, i) => (i + 1) + ". " + et.nom).join(" · "))}">Étapes</th><th>Prochaine action</th></tr>
           ${fs.map(ligneFormation).join("")}</table>
-          <div class="ajout-ligne">${aEnvoyer ? `<button class="btn petit" data-mail="${esc(g.nom)}">${ico("mail")} Envoyer ${aEnvoyer > 1 ? "les " + aEnvoyer + " fiches" : "la fiche"} par mail</button> &nbsp; `
-            : aRenvoyer ? `<button class="btn petit gris" data-mail="${esc(g.nom)}">${ico("mail")} Renvoyer ${aRenvoyer > 1 ? "les fiches" : "la fiche"} par mail</button> &nbsp; ` : ""}
+          <div class="ajout-ligne">${aEnvoyer > 1 ? `<button class="btn petit" data-mail="${esc(g.nom)}">${ico("mail")} Envoyer ${aEnvoyer > 1 ? "les " + aEnvoyer + " fiches" : "la fiche"} par mail</button> &nbsp; `
+            : !aEnvoyer && aRenvoyer ? `<button class="btn petit gris" data-mail="${esc(g.nom)}">${ico("mail")} Renvoyer ${aRenvoyer > 1 ? "les fiches" : "la fiche"} par mail</button> &nbsp; ` : ""}
             <button class="btn-lien" data-ajout="${esc(g.nom)}">+ Ajouter une formation pour ${esc(g.nom)}</button></div></div>
       </section>`;
     }).join("");
@@ -812,11 +812,11 @@ function ligneFormation(f) {
   const publiee = f.cat_ === "publie" && !f.refus;
   const etiquette = f.publiable ? ` <span class="pill okc" title="Tous les contrôles sont bons : il reste à publier au catalogue national">Publiable</span>`
     : f.cat_ === "publie" ? ` <span class="pill ok">Publiée</span>` : "";
-  return `<tr class="ligne-f" data-id="${r.id}">
+  return `<tr class="ligne-f bord-${f.refus ? "refus" : f.publiable ? "okc" : couleur}" data-id="${r.id}">
     <td class="f-nom"><div class="f-tete"><b>${esc(r.Formation || "(sans intitulé)")}</b>${lienAjoutNote(r)}</div>${sous.length ? `<small>${sous.join(" · ")}</small>` : ""}${ligneDoublon(f)}${noteRefusAvant(r)}${noteFermeture(r)}${resumeNotes(r)}</td>
     <td class="etapes">${frise(f)}</td>
     <td class="action ${couleur}">${publiee ? `<div class="act"><span class="pill ok">Publiée</span>${r.Publiee_le ? `<small class="gris">le ${new Date(r.Publiee_le * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC" })}</small>` : ""}`
-      : `<b>${esc(titre)}</b>${etiquette}<span>${esc(f.next.txt)}</span>
+      : `<b class="quoi">${esc(f.next.txt || titre)}</b><small class="cat">${esc(f.next.txt ? titre : "")}</small>${etiquette}
       <div class="act">${boutonPrincipal(f)}`}<button class="menu-etab menu-f" data-menu-f="${r.id}" data-supprimable="1" title="Autres actions : fiche, décision, renommer, supprimer…">⋯</button></div></td></tr>`;
 }
 
@@ -826,9 +826,8 @@ function ligneDoublon(f) {
   const h = f.doublon[0];
   if (f.verifie) return `<div class="doublon-ligne gris" title="Déjà ouverte : ${esc(h.Formation)}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""}, vérifiée :
     <button class="btn-lien" data-voir-ouverte="${esc(h.Etablissement)}">voir</button> · <button class="btn-lien gris" data-annuler-verif="${f.r.id}">annuler</button></div>`;
-  return `<div class="doublon-ligne" title="Déjà ouverte : ${esc(h.Formation)}${f.doublonExport ? " — même formation de l'export" : " — intitulé correspondant"}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""} :
-    <button class="btn-lien" data-voir-ouverte="${esc(h.Etablissement)}">voir</button> · <button class="btn-lien" data-suppr-doublon="${f.r.id}">supprimer la demande</button>
-    · <button class="btn-lien gris" data-pas-doublon="${f.r.id}">ce n'est pas la même</button></div>`;
+  return `<div class="doublon-ligne" title="Déjà ouverte : ${esc(h.Formation)}${f.doublonExport ? " — même formation de l'export" : " — intitulé correspondant"}">Déjà ouverte en ${anneeOuverture(h)}${h.g_ta_cod ? " (n° " + esc(h.g_ta_cod) + ")" : ""} ·
+    <button class="btn-lien" data-voir-ouverte="${esc(h.Etablissement)}">voir</button></div>`;
 }
 
 // Onglet « Formations ouvertes » : ce qui compte pour la nouvelle campagne
@@ -842,13 +841,13 @@ function ligneOuverte(g, f) {
   else if (r.Cle_carif === "ABSENTE") export_ = `${ko} absente · <button class="btn-lien" data-rappro="${r.id}">Retrouver</button>`;
   else if (!c) export_ = `<button class="btn petit" data-rappro="${r.id}">Retrouver</button>`;
   else {
-    export_ = `${ok} <button class="btn-lien noir org-export" data-rappro="${r.id}" title="Changer la formation rapprochée">${esc(c.Formateur_RS || c.Libelle_formation)}</button><small>${esc(c.Ville || "")}${c.UAI_validee ? " · " + esc(c.UAI_validee) : ""}</small>`;
+    export_ = `${ok} <button class="btn-lien noir org-export" data-rappro="${r.id}" title="Changer la formation rapprochée">${esc(c.Formateur_RS || c.Libelle_formation)}</button> <small class="org-lieu">${esc(c.Ville || "")}${c.UAI_validee ? " · " + esc(c.UAI_validee) : ""}</small>`;
     dip = /archiv/i.test(c.Etat_diplome || "") ? `${ko} archivé` : c.Etat_diplome ? `${ok} valide` : "?";
     const d = debutsSessions(c), rok = rentreeOk(c), [a, b] = fenetreRentree();
     const bonne = d.find(x => x.t >= a && x.t <= b);
     ses = rok === false ? `${ko} ${d.length ? "dernière : " + d[d.length - 1].txt : "aucune pour " + rentreeCible()}` : rok ? `${ok} ${bonne ? bonne.txt : rentreeCible()}` : "?";
   }
-  if (c) export_ += `<button class="btn-lien" data-lignes="${esc(c.Cle_ME)}">ligne de l'export ▸</button>`;
+  if (c) export_ += `<button class="btn-lien discret" data-lignes="${esc(c.Cle_ME)}">ligne de l'export ▸</button>`;
   const revoir = raisonsRevoir(r, c);
   if (revoir.length) export_ += `<div class="mention-export" title="Rapprochement à revoir : cliquez sur la formation de l'export pour en choisir une autre">${ico("alerte")} ${esc(revoir.join(" · "))}</div>`;
   const dem = demandesSur(r);
@@ -1638,10 +1637,10 @@ function voirFiche(id) {
     ["État du diplôme", "", c.Etat_diplome || "inconnu (réimporter l'export)", !/archiv/i.test(c.Etat_diplome || "")],
     ["Début de session", "début attendu " + texteFenetre(), texteRentree(c), rentreeOk(c) !== false],
   ] : null;
-  const champ = (l, v) => `<div class="champ"><span>${esc(l)}</span><b>${esc(Array.isArray(v) ? v.filter(x => x !== "L").join(", ") : v === true ? "Oui" : v === false ? "Non" : v ?? "")}</b></div>`;
+  const champ = (l, v) => (v == null || v === "" || (Array.isArray(v) && !v.filter(x => x !== "L").length)) ? "" : `<div class="champ"><span>${esc(l)}</span><b>${esc(Array.isArray(v) ? v.filter(x => x !== "L").join(", ") : v === true ? "Oui" : v === false ? "Non" : v ?? "")}</b></div>`;
   const pop = nouvellePop("pop-fiche");
   pop.innerHTML = `<div class="fiche-tete"><b>Fiche de renseignement — ${esc(r.Formation)}</b><button class="btn gris petit" id="pop-fermer">Fermer</button></div>
-    <p class="rien">${esc(fi.Organisme)} · reçue le ${fi.Recu_le ? new Date(fi.Recu_le * 1000).toLocaleString("fr-FR") : "?"} · code ${esc(fi.Code)}</p>
+    <p class="rien">${esc(fi.Organisme)} · reçue le ${fi.Recu_le ? new Date(fi.Recu_le * 1000).toLocaleDateString("fr-FR", { timeZone: "UTC" }) : "?"} · code ${esc(fi.Code)}</p>
     <div class="fiche-grille">
       <div><h3>Organisme</h3>${champ("Nom", fi.Organisme)}${fi.Appellation ? champ("Appellation", fi.Appellation) : ""}${champ("SIRET", fi.Siret)}
         ${champ("Certification", fi.Certification)}${champ("N° Qualiopi", fi.Num_Qualiopi)}${champ("Autre certification", fi.Certification_autre)}</div>
